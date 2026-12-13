@@ -1,5 +1,78 @@
 # 项目成本工作台
 
+## Vue 财务站点和 Django 后台
+
+Vue 使用七个独立页面入口。导航依次为工作台、项目台账、预算管理、工时审批、成本分析、项目决算和联系表单。财务页面读取演示数据，台账支持搜索、筛选、详情及 CSV 导出。联系表单写入 Django 配置的数据库。
+
+环境要求为 Python 3.12 或以上，以及 Node 20.19+（20 系列）或 22.12+。新工作树先用 `py -m venv .venv` 创建自己的 Python 环境。先启动 MySQL，创建 `erp_contacts` 库和仅获该库权限的账号，再配置连接参数。首次配置可用 MySQL 管理账号执行以下 SQL，将示例密码替换为新生成的本地密码。
+
+```sql
+CREATE DATABASE erp_contacts CHARACTER SET utf8mb4;
+CREATE USER 'erp_app'@'127.0.0.1' IDENTIFIED BY '<local-password>';
+GRANT ALL PRIVILEGES ON erp_contacts.* TO 'erp_app'@'127.0.0.1';
+```
+
+执行迁移前设置 `ERP_MYSQL_PASSWORD`，或在当前工作树的 `instance/django-mysql.json` 中设定 `password` 和 `port`。
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-django.txt
+.\.venv\Scripts\python.exe manage.py migrate
+.\.venv\Scripts\python.exe manage.py showmigrations contacts
+$env:DJANGO_DEBUG = '1'
+$env:DJANGO_CSRF_ORIGINS = 'http://127.0.0.1:5173,http://localhost:5173,http://127.0.0.1:4173,http://localhost:4173'
+.\.venv\Scripts\python.exe manage.py runserver 127.0.0.1:8010
+```
+
+在另一个终端运行前端。Django 后台入口为 `http://127.0.0.1:8010/admin/`。
+
+```powershell
+cd frontend
+npm ci
+npm run dev
+npm run build
+```
+
+### MySQL 表和接口
+
+默认数据库是 MySQL。连接参数为 `ERP_MYSQL_HOST`、`ERP_MYSQL_PORT`、`ERP_MYSQL_DATABASE`、`ERP_MYSQL_USER`、`ERP_MYSQL_PASSWORD`。缺省地址和端口为 `127.0.0.1:3306`，库名和应用账号分别为 `erp_contacts` 和 `erp_app`。本机配置也可写入 Git 忽略的 `instance/django-mysql.json`，其中 `port` 为数字，`password` 为应用账号密码。设置 `ERP_DJANGO_DB=sqlite` 可用隔离的本地 SQLite 调试。
+
+本次开发使用独立的本机 MySQL 实例，端口 `3307`。重启电脑后可以用以下命令恢复该实例，再启动 Django。
+
+```powershell
+$mysqlBase = Join-Path $env:LOCALAPPDATA 'ERPWorkbench/mysql/mysql-8.4.9-winx64'
+$dataDir = Join-Path (Get-Location) 'instance/mysql-data'
+& (Join-Path $mysqlBase 'bin/mysqld.exe') --no-defaults "--basedir=$mysqlBase" "--datadir=$dataDir" --port=3307 --bind-address=127.0.0.1 --mysqlx=OFF --console
+```
+
+并行验收时，可在第二个工作树用独立的 SQLite 开发库。第二个后端终端设置 `ERP_DJANGO_DB=sqlite`、`ERP_COOKIE_NAMESPACE=finance_review`、`DJANGO_CSRF_ORIGINS=http://127.0.0.1:5174`，迁移后运行 `manage.py runserver 127.0.0.1:8011`。第二个前端终端设置 `ERP_FRONTEND_PORT=5174`、`ERP_BACKEND_URL=http://127.0.0.1:8011` 后启动 Vite。并行使用 MySQL 时，为第二套实例另建专用数据库与账号。
+
+迁移 `contacts.0001_initial` 建立 `contact_submissions` 表。字段如下。
+
+| 字段 | 用途 |
+|---|---|
+| `id`、`request_id` | 自增长主键、唯一提交 UUID。迁移前的历史记录可无提交 UUID |
+| `name`、`email` | 联系人和邮箱，必填 |
+| `phone`、`organization` | 联系电话和单位或部门，选填 |
+| `subject`、`message` | 主题和详细说明，必填 |
+| `status` | 处理状态，默认待处理 |
+| `created_at`、`updated_at` | 创建及更新时间 |
+
+Vue 先调用 `GET /api/csrf/`，再携带 Cookie、`X-CSRFToken` 及包含 UUID 的 `Idempotency-Key` 向 `POST /api/contact-submissions/` 提交 JSON。首次成功返回 `201` 和记录编号，同一编号及内容的重试返回 `200` 和原编号。编号复用但内容不同返回 `409`，字段校验错误返回 `422`。联系表单允许访客提交，单进程本地模式每个来源地址每分钟最多提交 10 条新记录，超限返回 `429`。多进程或对外部署时在入口统一限流。管理后台的「联系表单 → 联系表单」支持查询、搜索、筛选及处理状态更新。
+
+后台可用 `.\.venv\Scripts\python.exe manage.py createsuperuser` 建立账号。昵称使用 Django 用户资料的「名字」字段。本地试用凭据存放于 `instance/`。接入真实数据前需配置持久的 `DJANGO_SECRET_KEY`、运维账号、部署主机和数据库权限。
+
+### 验证
+
+```powershell
+$env:ERP_DJANGO_DB = 'sqlite'
+.\.venv\Scripts\python.exe manage.py test contacts
+Remove-Item Env:ERP_DJANGO_DB
+```
+
+浏览器回归使用一个可丢弃的演示库和本地 Vue 实例。设置 `ERP_PLAYWRIGHT_MODULE` 为已安装的 Playwright 模块路径，按需设置 `ERP_BROWSER_CHANNEL=msedge` 和 `ERP_TEST_FRONTEND`，然后运行 `node frontend/tests/contact-retry.cjs`。该脚本会提交一条测试记录。
+
+## Flask 工时演示
+
 初版使用 Flask、SQLAlchemy 和 SQLite，提供演示周报、审批和人工成本核对。演示费率、负责人和超限阈值用于本地试用。真实数据导入、业务规则配置、预算版本、费用分摊和决算属于后续模块。
 
 ## 本地运行
