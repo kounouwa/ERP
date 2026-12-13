@@ -1,13 +1,26 @@
+from django.conf import settings
 from django.contrib import admin
-from django.urls import path
+from django.shortcuts import redirect
+from django.urls import include, path
 
 from contacts import views
 
 admin.site.site_header = "项目财务管理后台"
 admin.site.site_title = "项目财务管理"
 admin.site.index_title = "后台管理"
+admin.site.site_url = settings.ERP_FRONTEND_URL
+admin.site.login_template = "operations/admin_login.html"
+
+
+def frontend_home(request):
+    url = settings.ERP_FRONTEND_URL
+    if request.GET.get("role_login") == "1":
+        url += ("&" if "?" in url else "?") + "role_login=1"
+    return redirect(url)
 
 urlpatterns = [
+    path("", frontend_home, name="frontend-home"),
+    path("api/erp/", include("operations.urls")),
     path("admin/", admin.site.urls),
     path("api/csrf/", views.csrf),
     path("api/contact-submissions/", views.submit_contact),

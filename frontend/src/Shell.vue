@@ -1,10 +1,35 @@
 <script setup>
-import { Bell, Building2, CircleHelp, Menu, X } from '@lucide/vue'
-import { ref } from 'vue'
+import { Bell, Building2, CircleHelp, LogOut, Menu, X } from '@lucide/vue'
+import { computed, ref } from 'vue'
 import { nav } from './data'
+import { api } from './erp-api'
+import RoleLogin from './RoleLogin.vue'
+import RoleLedger from './pages/RoleLedger.vue'
 
 defineProps({ page: Object, active: String })
 const menu = ref(false)
+const account = ref(null)
+const roles = ref([])
+const stages = ref([])
+const authError = ref('')
+const pending = ref(true)
+const limits = { member: ['home', 'projects', 'timesheets', 'contact'], management: ['home', 'contact'] }
+const links = computed(() => nav.filter(([key]) => !limits[account.value?.role] || limits[account.value.role].includes(key)))
+api('session/').then(result => {
+  account.value = result.account
+  roles.value = result.roles
+  stages.value = result.stages
+}).catch(() => { authError.value = '人员登录服务暂不可用。' }).finally(() => { pending.value = false })
+
+async function signOut() {
+  try {
+    await api('logout/', {})
+    account.value = null
+    authError.value = ''
+  } catch (error) {
+    authError.value = error.message
+  }
+}
 </script>
 
 <template>
@@ -17,8 +42,12 @@ const menu = ref(false)
         </a>
         <div class="header-tools">
           <a class="icon-button" href="/contact/" title="联系支持" aria-label="联系支持"><CircleHelp :size="19" /></a>
-          <a class="icon-button notification" href="/timesheets/" title="审批待办" aria-label="审批待办"><Bell :size="19" /></a>
-          <span class="avatar" title="演示财务工作区">财</span>
+          <a v-if="account?.role !== 'management'" class="icon-button notification" href="/timesheets/" title="审批待办" aria-label="审批待办"><Bell :size="19" /></a>
+          <template v-if="account">
+            <span class="signed-role">{{ account.name }} · {{ account.roleLabel }}</span>
+            <button class="icon-button" type="button" aria-label="退出登录" title="退出登录" @click="signOut"><LogOut :size="19" /></button>
+          </template>
+          <RoleLogin v-else-if="roles.length" :roles="roles" @signed-in="account = $event" />
           <button class="icon-button mobile-menu" type="button" :aria-expanded="menu"
                   :aria-label="menu ? '关闭导航' : '打开导航'" @click="menu = !menu">
             <X v-if="menu" :size="22" /><Menu v-else :size="22" />
@@ -26,10 +55,17 @@ const menu = ref(false)
         </div>
       </div>
       <nav class="nav" :class="{ open: menu }" aria-label="主导航">
-        <a v-for="[key, href, label] in nav" :key="key" :href="href"
+        <a v-for="[key, href, label] in links" :key="key" :href="href"
            :aria-current="key === active ? 'page' : undefined">{{ label }}</a>
       </nav>
     </div>
   </header>
-  <main class="shell workspace"><component :is="page" :page-key="active" /></main>
+  <main class="shell workspace">
+    <p v-if="authError" class="role-error" role="status">{{ authError }}</p>
+    <RoleLedger v-if="account?.role && active !== 'contact' && links.some(([key]) => key === active)"
+      :key="account.username" :account="account" :stages="stages" :page-key="active" />
+    <p v-else-if="account?.role && active !== 'contact'" role="status">当前角色无此页面权限。<a href="/">返回工作台</a></p>
+    <component v-else-if="!pending || active === 'contact'" :is="page"
+      v-bind="active === 'home' || active === 'contact' ? {} : { pageKey: active }" />
+  </main>
 </template>

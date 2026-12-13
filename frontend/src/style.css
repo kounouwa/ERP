@@ -99,6 +99,22 @@ dd { margin: 0; overflow-wrap: anywhere; }
 .detail { border: 1px solid var(--line); border-radius: 7px; width: min(460px, calc(100% - 24px)); padding: 18px; color: var(--ink); }
 .detail form { float: right; margin-left: 10px; }
 .detail::backdrop { background: #17272c70; }
+.role-dialog { max-height: calc(100dvh - 24px); overflow-y: auto; }
+.role-dialog form.role-form { float: none; margin: 16px 0; display: grid; gap: 12px; }
+.role-form label { display: grid; gap: 5px; }
+.role-form input, .role-form select { min-width: 0; width: 100%; min-height: 36px; border: 1px solid var(--line); border-radius: 5px; padding: 6px 8px; font: inherit; }
+.role-form .primary { justify-self: start; }
+.role-error { color: #9a301f; }
+.role-message, .admin-link { color: #0c6659; }
+.role-extra { margin-top: 16px; }
+.row-actions { min-width: 130px; }
+.row-actions .button { margin: 2px; }
+.row-actions details { margin: 5px 2px; }
+.signed-role { overflow-wrap: anywhere; text-align: right; }
+@media (max-width: 520px) {
+  .signed-role { display: none; }
+  .header-tools .button { white-space: nowrap; }
+}
 .contact { max-width: 850px; }
 .contact-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; padding: 17px; }
 .contact-form label { display: block; font-weight: 650; margin-bottom: 5px; }

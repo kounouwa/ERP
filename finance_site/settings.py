@@ -7,7 +7,7 @@ from django.core.management.utils import get_random_secret_key
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 INSTANCE = BASE_DIR / "instance"
-mysql_config = INSTANCE / "django-mysql.json"
+mysql_config = Path(os.environ.get("ERP_MYSQL_CONFIG", INSTANCE / "django-mysql.json"))
 use_sqlite = os.environ.get("ERP_DJANGO_DB") == "sqlite"
 local_db = (
     json.loads(mysql_config.read_text(encoding="utf-8-sig"))
@@ -15,6 +15,7 @@ local_db = (
     else {}
 )
 DEBUG = os.environ.get("DJANGO_DEBUG") == "1"
+ERP_FRONTEND_URL = os.environ.get("ERP_FRONTEND_URL", "http://127.0.0.1:5173/")
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY") or local_db.get("secret_key") or get_random_secret_key()
 ALLOWED_HOSTS = os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
 CSRF_TRUSTED_ORIGINS = [
@@ -24,6 +25,7 @@ CSRF_TRUSTED_ORIGINS = [
 INSTALLED_APPS = [
     "django.contrib.admin", "django.contrib.auth", "django.contrib.contenttypes",
     "django.contrib.sessions", "django.contrib.messages", "django.contrib.staticfiles", "contacts",
+    "operations.apps.OperationsConfig",
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",

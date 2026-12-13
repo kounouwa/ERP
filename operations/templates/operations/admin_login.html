@@ -1,0 +1,5 @@
+{% extends "admin/login.html" %}
+{% block content %}
+{{ block.super }}
+<p><a href="{% url 'frontend-home' %}?role_login=1">业务人员登录</a></p>
+{% endblock %}
