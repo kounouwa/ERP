@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>项目成本工作台</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='workbench.css') }}">
+</head>
+<body>
+  <header><div class="shell bar">
+    <a href="{{ url_for('main.index') }}">项目成本工作台</a>
+    {% if g.user %}
+    <form method="post" action="{{ url_for('main.logout') }}" class="bar">
+      <span>{{ g.user.name }}</span>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button>退出</button>
+    </form>
+    {% endif %}
+  </div></header>
+  <main class="shell">
+    {% for category, message in get_flashed_messages(with_categories=true) %}
+      <p class="notice {{ category }}" role="{{ 'alert' if category == 'error' else 'status' }}">{{ message }}</p>
+    {% endfor %}
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

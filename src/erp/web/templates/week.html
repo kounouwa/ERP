@@ -1,0 +1,120 @@
+{% macro token(week) %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+<input type="hidden" name="revision" value="{{ week.revision }}">
+{% endmacro %}
+
+{% macro current_fields(entry, values=none) %}
+{% if values is none %}
+  {% set values = (entry.task_id|string if entry.task else 'training', entry.work_date.isoformat(), entry.hours, entry.note) %}
+{% endif %}
+{{ entry_fields(*values) }}
+{% endmacro %}
+
+{% macro entry_fields(task_id='', day='', hours='', note='') %}
+<fieldset class="entry-fields">
+  <legend>工时明细</legend>
+  <div class="fields">
+    <label>项目、阶段与任务 <select name="task" required>
+      <option value="">请选择</option>
+      {% for task in tasks %}
+      <option value="{{ task.id }}" {% if task_id == task.id|string %}selected{% endif %}>{{ task.project.code }} / {{ task.phase }} / {{ task.name }}</option>
+      {% endfor %}
+      <option value="training" {% if task_id == 'training' %}selected{% endif %}>内部培训</option>
+    </select></label>
+    <label>日期 <input name="work_date" type="date" value="{{ day }}" required></label>
+    <label>工时 <input name="hours" type="number" min="0.01" max="24" step="0.01" value="{{ hours }}" required></label>
+    <label>工作说明 <input name="note" maxlength="300" value="{{ note }}" required></label>
+    <button type="button" class="remove-line" hidden>移除本行</button>
+  </div>
+</fieldset>
+{% endmacro %}
+
+{% macro week_section(week, entries) %}
+{% set labels = {'pending': '待审核', 'approved': '已通过', 'returned': '已退回', 'exempt': '无需项目线', 'none': '未超限'} %}
+{% set actor = g.user.id %}
+<article class="week">
+  <div class="bar">
+    <h3>{{ week.owner.name }} · {{ week.monday }} 周报</h3>
+    {% if actor in [week.owner_id, week.admin_id, 'finance'] %}
+    <a href="{{ url_for('main.history', week_id=week.id) }}">审批记录</a>
+    {% endif %}
+  </div>
+  <p>行政线 {{ labels[week.admin_status] }} · 超限 {{ labels[week.overtime_status] }}</p>
+  {% if week.overtime_reason and actor in [week.owner_id, week.admin_id, overtime_reviewer, 'finance'] %}
+  <p>超限原因 {{ week.overtime_reason }}</p>
+  {% endif %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>项目与任务</th><th>日期</th><th>工时与说明</th><th>项目线</th>
+      {% if actor == 'finance' %}<th>费率版本与人工成本</th>{% endif %}<th>操作</th></tr></thead>
+    <tbody>
+    {% for entry in entries %}
+    <tr data-entry="{{ entry.id }}">
+      <th scope="row">
+        {% if entry.task %}{{ entry.task.project.code }} / {{ entry.task.phase }} / {{ entry.task.name }}
+        {% else %}内部培训{% endif %}
+      </th>
+      <td>{{ entry.work_date }}</td><td>{{ entry.hours }} 小时<br>{{ entry.note }}</td>
+      <td>{{ labels[entry.project_status] }}{% if entry.return_reason %}<br>{{ entry.return_reason }}{% endif %}</td>
+      {% if actor == 'finance' %}
+      <td>{% if entry.cost is not none %}{{ entry.rate_version }}<br>{{ entry.cost }} 元{% else %}待核算{% endif %}</td>
+      {% endif %}
+      <td>
+      {% if actor == entry.reviewer_id and entry.project_status == 'pending' and week.admin_status != 'returned' %}
+        <form method="post" action="{{ url_for('main.review_entry', entry_id=entry.id) }}" class="stack">
+          {{ token(week) }}
+          <button name="action" value="approve">项目线通过</button>
+          <label>退回原因 <input name="reason" maxlength="300"></label>
+          <button name="action" value="return">退回本行</button>
+        </form>
+      {% elif actor == week.owner_id and entry.project_status == 'returned' %}
+        <form method="post" action="{{ url_for('main.resubmit_entry', entry_id=entry.id) }}" class="stack">
+          {{ token(week) }}
+          {% set attempted = correction and correction.get('entry') == entry.id %}
+          {{ current_fields(entry, correction.rows[0] if attempted else none) }}
+          <label>超限原因 <input name="overtime_reason" maxlength="300" value="{{ correction.reason if attempted else week.overtime_reason }}"></label>
+          <button>重提本行</button>
+        </form>
+      {% else %}—{% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <div class="bar">
+    {% set row_returned = week.entries|selectattr('project_status','equalto','returned')|list %}
+    {% if actor == week.admin_id and week.admin_status != 'returned' and not row_returned %}
+    {% if week.admin_status == 'pending' %}{{ approve_form(week, 'admin', '行政线通过') }}{% endif %}
+    {% if week.entries[0].cost is none %}
+    <form method="post" action="{{ url_for('main.return_admin_week', week_id=week.id) }}" class="bar">
+      {{ token(week) }}
+      <label>行政退回原因 <input name="reason" maxlength="300" required></label>
+      <button>退回整周</button>
+    </form>
+    {% endif %}
+    {% endif %}
+    {% if actor == overtime_reviewer and week.overtime_status == 'pending' and week.admin_status != 'returned' and not row_returned %}
+    {{ approve_form(week, 'overtime', '批准超限') }}
+    {% endif %}
+  </div>
+  {% if actor == week.owner_id and week.admin_status == 'returned' %}
+  <form method="post" action="{{ url_for('main.resubmit_admin_week', week_id=week.id) }}" class="stack">
+    {{ token(week) }}
+    {% set attempted = correction and correction.get('week') == week.id %}
+    {% for entry in entries %}
+    {{ current_fields(entry, correction.rows[loop.index0] if attempted and correction.rows|length > loop.index0 else none) }}
+    {% endfor %}
+    <div class="bar">
+      <label>超限原因 <input name="overtime_reason" maxlength="300" value="{{ correction.reason if attempted else week.overtime_reason }}"></label>
+      <button>重提整周</button>
+    </div>
+  </form>
+  {% endif %}
+</article>
+{% endmacro %}
+
+{% macro approve_form(week, lane, caption) %}
+<form method="post" action="{{ url_for('main.review_week', week_id=week.id, lane=lane) }}">
+  {{ token(week) }}
+  <button>{{ caption }}</button>
+</form>
+{% endmacro %}

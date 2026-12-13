@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% from "week.html" import week_section, entry_fields with context %}
+{% block content %}
+<div class="heading"><h1>工时与项目成本</h1><span class="sample">模拟数据</span></div>
+{% if summaries is not none %}
+<section>
+  <h2>项目预算与人工成本</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>项目</th><th>演示预算</th><th>已审人工</th><th>预算差异</th></tr></thead>
+    <tbody>
+    {% for project, total, variance in summaries %}
+      <tr><th scope="row">{{ project.code }} · {{ project.name }}</th>
+        <td>{{ '%.2f'|format(project.budget) }} 元</td>
+        <td data-actual="{{ project.code }}">{{ '%.2f'|format(total) }} 元</td>
+        <td>{{ '无预算基准' if variance.no_budget_baseline else ('%.2f 元'|format(variance.amount)) }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endif %}
+<section>
+  <h2>提交周报</h2>
+  <form method="post" action="{{ url_for('main.create_week') }}" class="stack">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div id="entry-lines">
+      {% for entry in draft or [] %}{{ entry_fields(*entry) }}
+      {% else %}{{ entry_fields() }}{% endfor %}
+    </div>
+    <template id="entry-template">{{ entry_fields() }}</template>
+    <div class="bar">
+      <button id="add-line" type="button">添加一行</button>
+      <label>超限原因 <input name="overtime_reason" maxlength="300" value="{{ draft_reason }}"></label>
+      <button class="primary">提交周报</button>
+    </div>
+  </form>
+</section>
+<section>
+  <h2>周报及审批</h2>
+  {% if correction %}<a href="{{ url_for('main.index') }}">返回周报列表</a>{% endif %}
+  {% for week, entries in display %}{{ week_section(week, entries) }}
+  {% else %}<p>暂无周报。</p>{% endfor %}
+  <nav aria-label="周报分页" class="bar">
+    {% if offset %}<a href="{{ url_for('main.index', offset=[offset - 20, 0]|max) }}">上一页</a>{% endif %}
+    {% if has_next %}<a href="{{ url_for('main.index', offset=offset + 20) }}">下一页</a>{% endif %}
+  </nav>
+</section>
+<script src="{{ url_for('static', filename='week.js') }}" defer></script>
+{% endblock %}

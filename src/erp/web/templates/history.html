@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block content %}
+{% set labels = {'submit': '提交周报', 'return': '退回工时', 'resubmit': '重提工时', 'project_approve': '项目线通过', 'admin_approve': '行政线通过', 'overtime_approve': '超限审批通过', 'admin_return': '行政线退回整周', 'week_resubmit': '重提整周', 'overtime_explain': '补充超限原因'} %}
+<section>
+  <a href="{{ url_for('main.index') }}">返回工作台</a>
+  <h1>{{ week.owner.name }} · {{ week.monday }} 周报记录</h1>
+  <ul class="timeline">
+    {% for event, actor in events %}
+    <li><strong>{{ labels[event.action] }}</strong> · {{ actor }} · {{ event.at.strftime('%Y-%m-%d %H:%M') }} UTC
+      {% if event.entry_id %} · 工时 #{{ event.entry_id }}{% endif %}
+      {% if event.details %}<p>{{ event.details }}</p>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endblock %}
