@@ -1,4 +1,5 @@
 import json
+from threading import Lock
 from uuid import UUID
 
 from django import forms
@@ -9,6 +10,9 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 
 from .models import ContactSubmission
+
+# Fixed pool for the local, single-process rate limiter.
+source_locks = tuple(Lock() for _ in range(64))
 
 
 class ContactForm(forms.ModelForm):
@@ -44,23 +48,24 @@ def submit_contact(request):
     form = ContactForm(values)
     if not form.is_valid():
         return JsonResponse({"errors": dict(form.errors)}, status=422)
-    submission = ContactSubmission.objects.filter(request_id=request_id).first()
-    created = False
-    if submission is None:
-        key = f"contact-submit:{request.META.get('REMOTE_ADDR', 'local')}"
-        cache.add(key, 0, timeout=60)
-        try:
-            count = cache.incr(key)
-        except ValueError:
-            # The previous window can expire between add and incr.
+    key = f"contact-submit:{request.META.get('REMOTE_ADDR', 'local')}"
+    with source_locks[hash(key) % len(source_locks)]:
+        submission = ContactSubmission.objects.filter(request_id=request_id).first()
+        created = False
+        if submission is None:
             cache.add(key, 0, timeout=60)
-            count = cache.incr(key)
-        if count > 10:
-            return JsonResponse({"error": "提交过于频繁，请稍后重试。"}, status=429,
-                                headers={"Retry-After": "60"})
-        submission, created = ContactSubmission.objects.get_or_create(
-            request_id=request_id, defaults=form.cleaned_data,
-        )
+            try:
+                count = cache.incr(key)
+            except ValueError:
+                # The previous window can expire between add and incr.
+                cache.add(key, 1, timeout=60)
+                count = 1
+            if count > 10:
+                return JsonResponse({"error": "提交过于频繁，请稍后重试。"}, status=429,
+                                    headers={"Retry-After": "60"})
+            submission, created = ContactSubmission.objects.get_or_create(
+                request_id=request_id, defaults=form.cleaned_data,
+            )
     if not created and any(getattr(submission, key) != value for key, value in form.cleaned_data.items()):
         return JsonResponse({"error": "提交编号已被使用。"}, status=409)
     return JsonResponse({"id": submission.pk, "status": submission.status}, status=201 if created else 200)

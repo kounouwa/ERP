@@ -1,8 +1,9 @@
 const assert = require('node:assert/strict')
-const { chromium } = require(process.env.ERP_PLAYWRIGHT_MODULE || 'playwright')
 
 async function main() {
-  const base = process.env.ERP_TEST_FRONTEND || 'http://127.0.0.1:5173'
+  const base = process.env.ERP_TEST_FRONTEND
+  if (!base) throw new Error('Set ERP_TEST_FRONTEND to a dedicated, disposable test instance.')
+  const { chromium } = require(process.env.ERP_PLAYWRIGHT_MODULE || 'playwright')
   const browser = await chromium.launch({
     channel: process.env.ERP_BROWSER_CHANNEL || undefined,
     args: ['--disable-extensions', '--disable-features=EdgeImportOnFirstRun,msEdgeSidebarV2'],

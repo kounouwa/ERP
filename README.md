@@ -69,7 +69,7 @@ $env:ERP_DJANGO_DB = 'sqlite'
 Remove-Item Env:ERP_DJANGO_DB
 ```
 
-浏览器回归使用一个可丢弃的演示库和本地 Vue 实例。设置 `ERP_PLAYWRIGHT_MODULE` 为已安装的 Playwright 模块路径，按需设置 `ERP_BROWSER_CHANNEL=msedge` 和 `ERP_TEST_FRONTEND`，然后运行 `node frontend/tests/contact-retry.cjs`。该脚本会提交一条测试记录。
+浏览器回归使用一个可丢弃的演示库和隔离的 Vue 实例。必须设置 `ERP_TEST_FRONTEND` 为测试实例地址。可将 `ERP_PLAYWRIGHT_MODULE` 设为已安装的 Playwright 模块路径，并按需设置 `ERP_BROWSER_CHANNEL=msedge`，然后运行 `node frontend/tests/contact-retry.cjs`。该脚本会提交一条测试记录。
 
 ## Flask 工时演示
 

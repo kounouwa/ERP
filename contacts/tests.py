@@ -1,8 +1,11 @@
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 from uuid import uuid4
 
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
-from django.test import Client, TestCase
+from django.db import connections
+from django.test import Client, TestCase, TransactionTestCase
 
 from .models import ContactSubmission
 
@@ -60,3 +63,27 @@ class ContactFlowTests(TestCase):
             )
             self.assertEqual(response.status_code, 201 if attempt < 10 else 429)
         self.assertEqual(ContactSubmission.objects.count(), 10)
+
+
+class ConcurrentRetryTests(TransactionTestCase):
+    def test_two_retries_share_last_available_slot(self):
+        cache.clear()
+        cache.set("contact-submit:127.0.0.1", 9, timeout=60)
+        barrier = Barrier(2)
+        request_id = str(uuid4())
+        data = {"name": "联系人", "email": "test@example.invalid", "subject": "并发重试", "message": "内容"}
+
+        def submit():
+            try:
+                barrier.wait(timeout=5)
+                response = Client().post("/api/contact-submissions/", data, content_type="application/json",
+                                         headers={"idempotency-key": request_id})
+                return response.status_code, response.json()["id"]
+            finally:
+                connections.close_all()
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            first, second = [future.result(timeout=10) for future in (pool.submit(submit), pool.submit(submit))]
+        self.assertCountEqual([first[0], second[0]], [201, 200])
+        self.assertEqual(first[1], second[1])
+        self.assertEqual(ContactSubmission.objects.count(), 1)
