@@ -2,7 +2,7 @@
 
 ## Vue 财务站点和 Django 后台
 
-Vue 使用七个独立页面入口。导航依次为工作台、项目台账、预算管理、工时审批、成本分析、项目决算和联系表单。财务页面读取演示数据，台账支持搜索、筛选、详情及 CSV 导出。联系表单写入 Django 配置的数据库。
+Vue 提供工作台、项目台账、预算管理、工时审批、成本分析、项目决算和联系表单。登录后按角色显示功能及数据库记录。系统支持预算冻结、工时双审、成本分摊及归集版本追溯。操作流程见[财务试点说明](operations/README.md)。
 
 环境要求为 Python 3.12 或以上，以及 Node 20.19+（20 系列）或 22.12+。新工作树先用 `py -m venv .venv` 创建自己的 Python 环境。先启动 MySQL，创建 `erp_contacts` 库和仅获该库权限的账号，再配置连接参数。首次配置可用 MySQL 管理账号执行以下 SQL，将示例密码替换为新生成的本地密码。
 
@@ -17,7 +17,8 @@ GRANT ALL PRIVILEGES ON erp_contacts.* TO 'erp_app'@'127.0.0.1';
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -r requirements-django.txt
 .\.venv\Scripts\python.exe manage.py migrate
-.\.venv\Scripts\python.exe manage.py showmigrations contacts
+.\.venv\Scripts\python.exe manage.py showmigrations contacts operations
+.\.venv\Scripts\python.exe manage.py createsuperuser
 $env:DJANGO_DEBUG = '1'
 $env:DJANGO_CSRF_ORIGINS = 'http://127.0.0.1:5173,http://localhost:5173,http://127.0.0.1:4173,http://localhost:4173'
 .\.venv\Scripts\python.exe manage.py runserver 127.0.0.1:8010
@@ -31,6 +32,8 @@ npm ci
 npm run dev
 npm run build
 ```
+
+打开 `http://127.0.0.1:5173/`，选择「超级管理员」，使用本次创建的账号登录。通过「管理后台」创建项目和人员角色，给项目分派负责人及成员。
 
 ### MySQL 表和接口
 
@@ -57,7 +60,7 @@ $dataDir = Join-Path (Get-Location) 'instance/mysql-data'
 | `status` | 处理状态，默认待处理 |
 | `created_at`、`updated_at` | 创建及更新时间 |
 
-Vue 先调用 `GET /api/csrf/`，再携带 Cookie、`X-CSRFToken` 及包含 UUID 的 `Idempotency-Key` 向 `POST /api/contact-submissions/` 提交 JSON。首次成功返回 `201` 和记录编号，同一编号及内容的重试返回 `200` 和原编号。编号复用但内容不同返回 `409`，字段校验错误返回 `422`。联系表单允许访客提交，单进程本地模式每个来源地址每分钟最多提交 10 条新记录，超限返回 `429`。多进程或对外部署时在入口统一限流。管理后台的「联系表单 → 联系表单」支持查询、搜索、筛选及处理状态更新。
+Vue 先调用 `GET /api/csrf/`，再携带 Cookie、`X-CSRFToken` 及包含 UUID 的 `Idempotency-Key` 向 `POST /api/contact-submissions/` 提交 JSON。首次成功返回 `201` 和记录编号，同一编号及内容的重试返回 `200` 和原编号。编号复用但内容不同返回 `409`，字段校验错误返回 `422`。联系表单需要有业务角色的账号或本机超级管理员登录，单进程本地模式每个来源地址每分钟最多提交 10 条新记录，超限返回 `429`。多进程或对外部署时在入口统一限流。管理后台的「联系表单 → 联系表单」支持查询、搜索、筛选及处理状态更新。
 
 后台可用 `.\.venv\Scripts\python.exe manage.py createsuperuser` 建立账号。昵称使用 Django 用户资料的「名字」字段。本地试用凭据存放于 `instance/`。接入真实数据前需配置持久的 `DJANGO_SECRET_KEY`、运维账号、部署主机和数据库权限。
 
@@ -65,11 +68,11 @@ Vue 先调用 `GET /api/csrf/`，再携带 Cookie、`X-CSRFToken` 及包含 UUID
 
 ```powershell
 $env:ERP_DJANGO_DB = 'sqlite'
-.\.venv\Scripts\python.exe manage.py test contacts
+.\.venv\Scripts\python.exe manage.py test contacts operations
 Remove-Item Env:ERP_DJANGO_DB
 ```
 
-浏览器回归使用一个可丢弃的演示库和隔离的 Vue 实例。必须设置 `ERP_TEST_FRONTEND` 为测试实例地址。可将 `ERP_PLAYWRIGHT_MODULE` 设为已安装的 Playwright 模块路径，并按需设置 `ERP_BROWSER_CHANNEL=msedge`，然后运行 `node frontend/tests/contact-retry.cjs`。该脚本会提交一条测试记录。
+浏览器回归使用一个可丢弃的演示库和隔离的 Vue 实例。设置 `ERP_TEST_FRONTEND` 为测试实例地址，设置 `ERP_TEST_MEMBER_USER` 和 `ERP_TEST_MEMBER_PASSWORD` 为该实例中的项目成员凭据。可将 `ERP_PLAYWRIGHT_MODULE` 设为已安装的 Playwright 模块路径，并按需设置 `ERP_BROWSER_CHANNEL=msedge`，然后运行 `node frontend/tests/contact-retry.cjs`。该脚本会提交一条测试记录。
 
 ## Flask 工时演示
 

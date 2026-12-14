@@ -4,6 +4,7 @@ from django.shortcuts import redirect
 from django.urls import include, path
 
 from contacts import views
+from . import admin_labels
 
 admin.site.site_header = "项目财务管理后台"
 admin.site.site_title = "项目财务管理"

@@ -15,6 +15,15 @@ const receipt = ref(null)
 const problem = ref('')
 let attempt = null
 
+function submissionId() {
+  if (crypto.randomUUID) return crypto.randomUUID()
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  bytes[6] = (bytes[6] & 15) | 64
+  bytes[8] = (bytes[8] & 63) | 128
+  const hex = [...bytes].map(byte => byte.toString(16).padStart(2, '0')).join('')
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-')
+}
+
 async function submit() {
   if (pending.value) return
   pending.value = true
@@ -25,7 +34,7 @@ async function submit() {
     const token = await fetch('/api/csrf/', { cache: 'no-store' })
     if (!token.ok) throw new Error()
     const body = JSON.stringify(form)
-    if (attempt?.body !== body) attempt = { body, key: crypto.randomUUID() }
+    if (attempt?.body !== body) attempt = { body, key: submissionId() }
     const response = await fetch('/api/contact-submissions/', {
       method: 'POST',
       headers: {
@@ -34,6 +43,10 @@ async function submit() {
       },
       body,
     })
+    if (response.status === 401) {
+      window.dispatchEvent(new Event('erp-session-expired'))
+      return
+    }
     if (response.status === 422) {
       errors.value = (await response.json()).errors
       return

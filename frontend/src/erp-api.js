@@ -13,6 +13,7 @@ export async function api(path, data) {
   const json = await response.json().catch(() => ({}))
   if (!response.ok) {
     const fields = Object.values(json.fields || {}).flat().join(' ')
+    if (response.status === 401) window.dispatchEvent(new Event('erp-session-expired'))
     throw new Error([json.error || '服务暂时不可用，请稍后重试。', fields].filter(Boolean).join(' '))
   }
   return json

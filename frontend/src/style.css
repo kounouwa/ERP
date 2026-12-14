@@ -101,12 +101,19 @@ dd { margin: 0; overflow-wrap: anywhere; }
 .detail::backdrop { background: #17272c70; }
 .role-dialog { max-height: calc(100dvh - 24px); overflow-y: auto; }
 .role-dialog form.role-form { float: none; margin: 16px 0; display: grid; gap: 12px; }
+.login-panel { width: min(100%, 420px); margin: 52px auto 0; padding: 24px; background: #fff; border: 1px solid var(--line); border-radius: 7px; }
+.login-panel .role-form { display: grid; gap: 14px; margin: 20px 0; }
+.header-tools > a.button { min-width: 0; white-space: nowrap; }
 .role-form label { display: grid; gap: 5px; }
 .role-form input, .role-form select { min-width: 0; width: 100%; min-height: 36px; border: 1px solid var(--line); border-radius: 5px; padding: 6px 8px; font: inherit; }
 .role-form .primary { justify-self: start; }
 .role-error { color: #9a301f; }
 .role-message, .admin-link { color: #0c6659; }
 .role-extra { margin-top: 16px; }
+.history-dialog { width: min(720px, calc(100% - 24px)); }
+.history-dialog details { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.history-dialog dl { grid-template-columns: minmax(90px, 1fr) minmax(0, 2fr); }
+.history-dialog pre { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
 .row-actions { min-width: 130px; }
 .row-actions .button { margin: 2px; }
 .row-actions details { margin: 5px 2px; }
@@ -133,6 +140,7 @@ dd { margin: 0; overflow-wrap: anywhere; }
   .shell { padding-inline: 13px; }
   .mobile-menu { display: flex; }
   .header-tools > a { display: none; }
+  .header-tools > a.admin-shortcut { display: flex; }
   .nav { display: none; padding: 2px 0 10px; }
   .nav.open { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
   .nav a { padding: 6px 2px; }

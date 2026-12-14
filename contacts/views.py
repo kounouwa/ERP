@@ -3,11 +3,13 @@ from threading import Lock
 from uuid import UUID
 
 from django import forms
+from django.conf import settings
 from django.core.cache import cache
 from django.http import JsonResponse
 from django.middleware.csrf import get_token
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
+from operations.services import access_profile
 
 from .models import ContactSubmission
 
@@ -29,6 +31,10 @@ def csrf(request):
 
 @require_POST
 def submit_contact(request):
+    if not request.user.is_authenticated:
+        return JsonResponse({"error": "请先登录。"}, status=401)
+    if not access_profile(request.user) or (settings.ERP_LAN_MODE and request.user.is_superuser):
+        return JsonResponse({"error": "当前账号没有提交权限。"}, status=403)
     if request.content_type != "application/json":
         return JsonResponse({"error": "请提交 JSON 数据。"}, status=415)
     try:

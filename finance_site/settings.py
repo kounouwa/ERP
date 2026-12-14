@@ -16,6 +16,7 @@ local_db = (
 )
 DEBUG = os.environ.get("DJANGO_DEBUG") == "1"
 ERP_FRONTEND_URL = os.environ.get("ERP_FRONTEND_URL", "http://127.0.0.1:5173/")
+ERP_LAN_MODE = os.environ.get("ERP_LAN_MODE") == "1"
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY") or local_db.get("secret_key") or get_random_secret_key()
 ALLOWED_HOSTS = os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
 CSRF_TRUSTED_ORIGINS = [

@@ -1,14 +1,28 @@
 from decimal import Decimal, ROUND_HALF_UP
+from types import SimpleNamespace
 
 from django.db.models import Q, Sum
 
-from .models import Cost, Project, Review, Role
+from .models import ActionLog, Cost, Project, Review, Role
 
 CENT = Decimal("0.01")
+ADMIN_ROLE = "admin"
 
 
 def profile_for(user):
     return getattr(user, "erp_profile", None) if user.is_authenticated else None
+
+
+def access_profile(user):
+    if user.is_authenticated and user.is_superuser:
+        return SimpleNamespace(role=ADMIN_ROLE)
+    return profile_for(user)
+
+
+def resource_scope(department):
+    return Q(author__erp_profile__department=department) | Q(
+        author__is_superuser=True, author__erp_profile__isnull=True, project__department=department,
+    )
 
 
 def projects_for(user, profile):
@@ -24,18 +38,41 @@ def projects_for(user, profile):
     return Project.objects.all()
 
 
-def can_review(entry, user, profile):
+def review_lines(entry, user, profile, prior_reviews):
     if entry.author_id == user.pk or entry.posted:
-        return None
+        return []
+    if any(log.actor_id == user.pk and log.details.get("decision") == Review.APPROVED for log in prior_reviews):
+        return []
+    if profile.role == ADMIN_ROLE:
+        return [line for line in ("project_review", "resource_review") if getattr(entry, line) == Review.PENDING]
     if profile.role == Role.LEAD and user.pk == (
         entry.project.alternate_id if entry.project.lead_id == entry.author_id else entry.project.lead_id
     ):
-        return "project_review"
-    if profile.role == Role.RESOURCE and profile.department and profile.department == getattr(
-        profile_for(entry.author), "department", None
-    ):
-        return "resource_review"
-    return None
+        return ["project_review"] if entry.project_review == Review.PENDING else []
+    if (profile.role == Role.RESOURCE and profile.department
+            and profile.department == entry_department(entry)):
+        return ["resource_review"] if entry.resource_review == Review.PENDING else []
+    return []
+
+
+def entry_department(entry):
+    profile = profile_for(entry.author)
+    if profile:
+        return profile.department
+    return entry.project.department if entry.author.is_superuser else None
+
+
+def entry_review_logs(entries):
+    logs = {}
+    for action in ActionLog.objects.filter(action__in=("review", "revise"),
+            target__in=[f"entry:{entry.pk}" for entry in entries]).order_by("pk"):
+        events = logs.setdefault(action.target, ([], []))
+        if action.action == "revise":
+            events[1].clear()
+        else:
+            events[0].append(action.details)
+            events[1].append(action)
+    return logs
 
 
 def approved(entry):

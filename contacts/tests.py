@@ -6,8 +6,16 @@ from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.db import connections
 from django.test import Client, TestCase, TransactionTestCase
+from operations.models import Role, StaffProfile
 
 from .models import ContactSubmission
+
+
+def sign_in_member(client):
+    member = get_user_model().objects.create_user("contact-member")
+    StaffProfile.objects.create(user=member, role=Role.MEMBER)
+    client.force_login(member)
+    return member
 
 
 class ContactFlowTests(TestCase):
@@ -25,6 +33,9 @@ class ContactFlowTests(TestCase):
         self.assertEqual(client.post(endpoint, data, content_type="application/json").status_code, 403)
         token = client.get("/api/csrf/").json()["csrfToken"]
         headers = {"x-csrftoken": token, "idempotency-key": str(uuid4())}
+        self.assertEqual(client.post(endpoint, data, content_type="application/json", headers=headers).status_code, 401)
+        sign_in_member(client)
+        headers["x-csrftoken"] = client.get("/api/csrf/").json()["csrfToken"]
         for field, value in (("name", {}), ("email", "invalid"), ("message", "x" * 3001)):
             with self.subTest(field=field):
                 invalid = client.post(endpoint, {**data, field: value},
@@ -45,6 +56,7 @@ class ContactFlowTests(TestCase):
         self.assertEqual(conflict.status_code, 409)
         self.assertEqual(ContactSubmission.objects.count(), 1)
         admin_url = "/admin/contacts/contactsubmission/"
+        client.logout()
         self.assertEqual(client.get(admin_url).status_code, 302)
         staff = get_user_model().objects.create_user("staff", is_staff=True)
         client.force_login(staff)
@@ -54,7 +66,8 @@ class ContactFlowTests(TestCase):
         client.force_login(admin)
         self.assertContains(client.get(admin_url + "?q=费用归集"), "费用归集咨询")
 
-    def test_public_form_rejects_excess_new_submissions(self):
+    def test_form_rejects_excess_new_submissions(self):
+        sign_in_member(self.client)
         data = {"name": "测试", "email": "test@example.invalid", "subject": "联调", "message": "数据"}
         for attempt in range(11):
             response = self.client.post(
@@ -69,21 +82,25 @@ class ConcurrentRetryTests(TransactionTestCase):
     def test_two_retries_share_last_available_slot(self):
         cache.clear()
         cache.set("contact-submit:127.0.0.1", 9, timeout=60)
+        member = sign_in_member(self.client)
+        clients = [self.client, Client()]
+        clients[1].force_login(member)
         barrier = Barrier(2)
         request_id = str(uuid4())
         data = {"name": "联系人", "email": "test@example.invalid", "subject": "并发重试", "message": "内容"}
 
-        def submit():
+        def submit(client):
             try:
                 barrier.wait(timeout=5)
-                response = Client().post("/api/contact-submissions/", data, content_type="application/json",
+                response = client.post("/api/contact-submissions/", data, content_type="application/json",
                                          headers={"idempotency-key": request_id})
                 return response.status_code, response.json()["id"]
             finally:
                 connections.close_all()
 
         with ThreadPoolExecutor(max_workers=2) as pool:
-            first, second = [future.result(timeout=10) for future in (pool.submit(submit), pool.submit(submit))]
+            futures = [pool.submit(submit, client) for client in clients]
+            first, second = [future.result(timeout=10) for future in futures]
         self.assertCountEqual([first[0], second[0]], [201, 200])
         self.assertEqual(first[1], second[1])
         self.assertEqual(ContactSubmission.objects.count(), 1)
