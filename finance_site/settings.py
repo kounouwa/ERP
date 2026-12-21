@@ -7,7 +7,7 @@ from django.core.management.utils import get_random_secret_key
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 INSTANCE = BASE_DIR / "instance"
-mysql_config = INSTANCE / "django-mysql.json"
+mysql_config = Path(os.environ.get("ERP_MYSQL_CONFIG") or INSTANCE / "django-mysql.json")
 use_sqlite = os.environ.get("ERP_DJANGO_DB") == "sqlite"
 local_db = (
     json.loads(mysql_config.read_text(encoding="utf-8-sig"))
@@ -17,6 +17,8 @@ local_db = (
 DEBUG = os.environ.get("DJANGO_DEBUG") == "1"
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY") or local_db.get("secret_key") or get_random_secret_key()
 ALLOWED_HOSTS = os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
+ERP_FRONTEND_URL = os.environ.get("ERP_FRONTEND_URL") or "http://127.0.0.1:5173/"
+ERP_LAN_MODE = os.environ.get("ERP_LAN_MODE") == "1"
 CSRF_TRUSTED_ORIGINS = [
     origin.strip() for origin in os.environ.get("DJANGO_CSRF_ORIGINS", "").split(",")
     if origin.strip()
@@ -24,6 +26,7 @@ CSRF_TRUSTED_ORIGINS = [
 INSTALLED_APPS = [
     "django.contrib.admin", "django.contrib.auth", "django.contrib.contenttypes",
     "django.contrib.sessions", "django.contrib.messages", "django.contrib.staticfiles", "contacts",
+    "operations.apps.OperationsConfig",
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
@@ -61,7 +64,8 @@ CSRF_COOKIE_NAME = f"{COOKIE_NAMESPACE}_csrf"
 
 if use_sqlite:
     INSTANCE.mkdir(exist_ok=True)
-    DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": INSTANCE / "django-dev.sqlite3"}}
+    DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3",
+                             "NAME": os.environ.get("ERP_SQLITE_PATH", INSTANCE / "django-dev.sqlite3")}}
 else:
     password = os.environ.get("ERP_MYSQL_PASSWORD", local_db.get("password"))
     if not password:

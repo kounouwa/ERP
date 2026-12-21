@@ -1,7 +1,7 @@
 <script setup>
 import { ArrowUpRight, ChevronRight, Download, Search } from '@lucide/vue'
 import { computed, ref } from 'vue'
-import { tables } from '../data'
+import { homeLabel, tables } from '../data'
 
 const props = defineProps({ pageKey: String })
 const sheet = tables[props.pageKey]
@@ -33,8 +33,8 @@ function download() {
 </script>
 
 <template>
-  <div class="breadcrumb"><a href="/">工作台</a><ChevronRight :size="14" />{{ sheet.title }}</div>
-  <div class="page-heading"><h1>{{ sheet.title }}</h1><span class="demo">演示数据</span></div>
+  <div class="breadcrumb"><a href="/">{{ homeLabel }}</a><ChevronRight :size="14" />{{ sheet.title }}</div>
+  <div class="page-heading"><h1>{{ sheet.title }}</h1></div>
   <section class="metrics metrics-three" aria-label="关键指标">
     <div v-for="(label, i) in sheet.metric" :key="label"><span>{{ label }}</span><strong>{{ sheet.totals[i] }}</strong></div>
   </section>

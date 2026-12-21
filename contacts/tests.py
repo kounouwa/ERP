@@ -2,6 +2,7 @@ from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 from uuid import uuid4
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.db import connections
@@ -52,6 +53,8 @@ class ContactFlowTests(TestCase):
         self.assertEqual(client.get(f"{admin_url}{record.pk}/change/").status_code, 403)
         admin = get_user_model().objects.create_superuser("tester", "admin@example.invalid", "local-test-password")
         client.force_login(admin)
+        self.assertContains(client.get("/admin/"), f'href="{settings.ERP_FRONTEND_URL}"')
+        self.assertRedirects(client.get("/"), settings.ERP_FRONTEND_URL, fetch_redirect_response=False)
         self.assertContains(client.get(admin_url + "?q=费用归集"), "费用归集咨询")
 
     def test_public_form_rejects_excess_new_submissions(self):

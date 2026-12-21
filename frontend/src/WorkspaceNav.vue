@@ -1,0 +1,59 @@
+<script setup>
+import { Building2, Calculator, ChartColumn, ChevronDown, ChevronRight, ClipboardList, FileChartColumn,
+  FolderKanban, House, Settings, Timer, Wallet } from '@lucide/vue'
+import { computed, ref, watch } from 'vue'
+import { nav } from './data'
+import { reportKinds } from './navigation'
+
+const props = defineProps({ account: Object, route: Object, idPrefix: String })
+const expanded = ref({ business: true, reports: false })
+const icons = { home: House, organization: Building2, projects: FolderKanban, budgets: Wallet,
+  timesheets: Timer, costs: Calculator, reports: ChartColumn, system: Settings }
+const link = key => {
+  const [, href, label] = nav.find(([item]) => item === key)
+  return { key, href, label, icon: icons[key] }
+}
+const business = computed(() => ['projects', 'budgets', 'timesheets'].filter(key => props.account.menus.includes(key)).map(link))
+const reports = computed(() => props.account.menus.includes('reports')
+  ? reportKinds.filter(([kind]) => props.account.reports.includes(kind)).map(([kind, label]) => ({
+    key: 'report:' + kind, href: kind === 'final' ? '/final-accounts/' : '/reports/?kind=' + kind, label, icon: FileChartColumn,
+  })) : [])
+const groups = computed(() => [
+  { ...link('home') },
+  { ...link('organization') },
+  { key: 'business', label: '业务管理', icon: ClipboardList, children: business.value },
+  { ...link('costs') },
+  { key: 'reports', label: '财务报表', icon: ChartColumn, children: reports.value },
+  { ...link('system') },
+].filter(item => item.children ? item.children.length : props.account.menus.includes(item.key)))
+
+watch(() => props.route?.id, id => {
+  const parent = groups.value.find(group => group.children?.some(child => child.key === id))
+  if (parent) expanded.value[parent.key] = true
+}, { immediate: true })
+</script>
+
+<template>
+  <nav class="side-nav" aria-label="主导航" data-workspace-nav>
+    <template v-for="item in groups" :key="item.key">
+      <template v-if="item.children">
+        <button class="nav-item nav-group" type="button"
+          :class="{ 'contains-current': item.children.some(child => child.key === route?.id) }"
+          :aria-expanded="expanded[item.key]" :aria-controls="idPrefix + '-' + item.key"
+          @click="expanded[item.key] = !expanded[item.key]">
+          <component :is="item.icon" :size="17" /><span>{{ item.label }}</span>
+          <component :is="expanded[item.key] ? ChevronDown : ChevronRight" class="nav-chevron" :size="14" />
+        </button>
+        <div v-show="expanded[item.key]" :id="idPrefix + '-' + item.key" class="nav-children">
+          <a v-for="child in item.children" :key="child.key" class="nav-item" :href="child.href" data-remember-tab
+             :aria-current="route?.id === child.key ? 'page' : undefined">
+            <component :is="child.icon" :size="15" /><span>{{ child.label }}</span>
+          </a>
+        </div>
+      </template>
+      <a v-else class="nav-item" :href="item.href" data-remember-tab :aria-current="route?.id === item.key ? 'page' : undefined">
+        <component :is="item.icon" :size="17" /><span>{{ item.label }}</span>
+      </a>
+    </template>
+  </nav>
+</template>

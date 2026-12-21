@@ -1,5 +1,5 @@
 <script setup>
-import { ChevronRight, Mail, Send } from '@lucide/vue'
+import { Mail, Send } from '@lucide/vue'
 import { reactive, ref } from 'vue'
 
 const fields = [
@@ -14,6 +14,7 @@ const pending = ref(false)
 const receipt = ref(null)
 const problem = ref('')
 let attempt = null
+defineExpose({ hasUnsavedChanges: () => Object.values(form).some(Boolean) })
 
 async function submit() {
   if (pending.value) return
@@ -55,10 +56,8 @@ async function submit() {
 </script>
 
 <template>
-  <div class="breadcrumb"><a href="/">工作台</a><ChevronRight :size="14" />联系表单</div>
-  <div class="page-heading"><h1>联系表单</h1></div>
   <section class="surface contact">
-    <div class="section-heading"><h2><Mail :size="19" />联系财务支持</h2></div>
+    <div class="section-heading"><h1><Mail :size="19" />联系财务支持</h1></div>
     <form class="contact-form" @submit.prevent="submit">
       <div v-for="[key, label, type, max, required] in fields" :key="key" :class="{ wide: key === 'subject' }">
         <label :for="key">{{ label }} <small v-if="!required">选填</small></label>

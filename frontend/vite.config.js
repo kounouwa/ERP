@@ -5,7 +5,8 @@ import vue from '@vitejs/plugin-vue'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
 const proxy = { '/api': process.env.ERP_BACKEND_URL || 'http://127.0.0.1:8010' }
-const entries = ['index', 'projects', 'budgets', 'timesheets', 'costs', 'final-accounts', 'contact']
+const entries = ['index', 'organization', 'projects', 'budgets', 'timesheets', 'costs', 'reports',
+  'system', 'final-accounts', 'contact', 'guide']
 
 export default defineConfig({
   plugins: [vue()],

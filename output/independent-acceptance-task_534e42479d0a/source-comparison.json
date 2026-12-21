@@ -1,0 +1,60 @@
+{
+  "found_projects": 30,
+  "missing_codes": [],
+  "operations_migration": "0017_immutable_revenue_and_final_guards",
+  "qa13": {
+    "test_allocation_rules": 1,
+    "test_allocation_batches": 1,
+    "test_allocation_costs": 0,
+    "test_allocation_versions": 2,
+    "test_budgets": 1,
+    "test_final_accounts": 1,
+    "test_final_drafts": 1,
+    "test_corrections": 3,
+    "test_recognitions": 4,
+    "test_milestone_values": 1,
+    "test_plan_values": 1,
+    "test_project_versions": 17,
+    "test_action_logs": 9
+  },
+  "different_sections_by_project": {},
+  "assigned_employee_accounts": {
+    "active": 28,
+    "inactive": 0
+  },
+  "issues": [],
+  "filter_evidence": {
+    "companies": [
+      "WD-DEMO"
+    ],
+    "company_project_count": 30,
+    "admin_company_search_count": 30,
+    "admin_company_search_extra": 0,
+    "dashboard_company_search_count": 30,
+    "dashboard_company_search_extra": 0,
+    "admin_dashboard_search_extra": 0,
+    "dashboard_departments_search_count": 30,
+    "management_scope_results": [
+      {
+        "target_projects": 30,
+        "extra_projects": 0
+      }
+    ],
+    "by_department": {
+      "AI": {
+        "admin": 10,
+        "dashboard": 10
+      },
+      "APP": {
+        "admin": 10,
+        "dashboard": 10
+      },
+      "DATA": {
+        "admin": 10,
+        "dashboard": 10
+      }
+    }
+  },
+  "snapshot_sha256": "896fbc5d632030ce56324ef6e2740d1557467f128fa85da9f18600f106c8602c",
+  "demo_sha256": "75f389c0b6e5e49690b0bef41da72bc31f9d6c9cf9af2ab950b816b045eaac74"
+}

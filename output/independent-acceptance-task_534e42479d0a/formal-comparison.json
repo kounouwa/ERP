@@ -1,0 +1,202 @@
+{
+  "found_projects": 30,
+  "missing_codes": [],
+  "operations_migration": "0017_immutable_revenue_and_final_guards",
+  "qa13": {
+    "test_allocation_rules": 0,
+    "test_allocation_batches": 0,
+    "test_allocation_costs": 0,
+    "test_allocation_versions": 0,
+    "test_budgets": 1,
+    "test_final_accounts": 1,
+    "test_final_drafts": 1,
+    "test_corrections": 3,
+    "test_recognitions": 4,
+    "test_milestone_values": 1,
+    "test_plan_values": 1,
+    "test_project_versions": 17,
+    "test_action_logs": 7
+  },
+  "different_sections_by_project": {
+    "WD-APP-03": [
+      "metrics",
+      "income"
+    ],
+    "WD-APP-04": [
+      "metrics",
+      "budgets",
+      "income",
+      "finals",
+      "drafts"
+    ],
+    "WD-APP-06": [
+      "metrics",
+      "income"
+    ],
+    "WD-APP-08": [
+      "metrics",
+      "monthly_plans",
+      "milestones"
+    ]
+  },
+  "assigned_employee_accounts": {
+    "active": 0,
+    "inactive": 28
+  },
+  "issues": [],
+  "filter_evidence": {
+    "companies": [
+      "WD-DEMO"
+    ],
+    "company_project_count": 30,
+    "admin_company_search_count": 30,
+    "admin_company_search_extra": 0,
+    "dashboard_company_search_count": 30,
+    "dashboard_company_search_extra": 0,
+    "admin_dashboard_search_extra": 0,
+    "dashboard_departments_search_count": 30,
+    "management_scope_results": [],
+    "by_department": {
+      "AI": {
+        "admin": 10,
+        "dashboard": 10
+      },
+      "APP": {
+        "admin": 10,
+        "dashboard": 10
+      },
+      "DATA": {
+        "admin": 10,
+        "dashboard": 10
+      }
+    }
+  },
+  "raw_source_different_sections_by_project": {},
+  "raw_source_project_amount_differences": {},
+  "preserved_original_project_tables": {
+    "project": {
+      "before": 1,
+      "current": 31,
+      "added": 30,
+      "preserved": true
+    },
+    "project_members": {
+      "before": 1,
+      "current": 91,
+      "added": 90,
+      "preserved": true
+    },
+    "projectassignment": {
+      "before": 3,
+      "current": 123,
+      "added": 120,
+      "preserved": true
+    },
+    "projectstage": {
+      "before": 0,
+      "current": 30,
+      "added": 30,
+      "preserved": true
+    },
+    "projecttask": {
+      "before": 0,
+      "current": 30,
+      "added": 30,
+      "preserved": true
+    },
+    "budget": {
+      "before": 0,
+      "current": 61,
+      "added": 61,
+      "preserved": true
+    },
+    "entry": {
+      "before": 0,
+      "current": 132,
+      "added": 132,
+      "preserved": true
+    },
+    "allocation": {
+      "before": 0,
+      "current": 132,
+      "added": 132,
+      "preserved": true
+    },
+    "projectmilestone": {
+      "before": 0,
+      "current": 90,
+      "added": 90,
+      "preserved": true
+    },
+    "projectmonthlyplan": {
+      "before": 0,
+      "current": 255,
+      "added": 255,
+      "preserved": true
+    },
+    "revenueevidence": {
+      "before": 0,
+      "current": 90,
+      "added": 90,
+      "preserved": true
+    },
+    "revenuerecognition": {
+      "before": 0,
+      "current": 88,
+      "added": 88,
+      "preserved": true
+    },
+    "revenuecorrection": {
+      "before": 0,
+      "current": 3,
+      "added": 3,
+      "preserved": true
+    },
+    "cost": {
+      "before": 0,
+      "current": 396,
+      "added": 396,
+      "preserved": true
+    },
+    "finalaccountdraft": {
+      "before": 0,
+      "current": 1,
+      "added": 1,
+      "preserved": true
+    },
+    "finalaccount": {
+      "before": 0,
+      "current": 7,
+      "added": 7,
+      "preserved": true
+    },
+    "financialversion": {
+      "before": 1,
+      "current": 78,
+      "added": 77,
+      "preserved": true
+    }
+  },
+  "admin_dashboard_readonly": {
+    "year": {
+      "project_count": 30,
+      "project_codes_match": true,
+      "visible_people_rows": 0,
+      "amount_differences": [],
+      "future_months_match": true
+    },
+    "q4": {
+      "project_count": 30,
+      "project_codes_match": true,
+      "visible_people_rows": 0,
+      "amount_differences": [],
+      "future_months_match": true
+    }
+  },
+  "period_mismatch": false,
+  "admin_isolation_pass": true,
+  "management_isolation_pass": false,
+  "original_projects_preserved": true,
+  "raw_source_project_data_passed": true,
+  "passed": false
+}

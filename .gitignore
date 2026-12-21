@@ -4,3 +4,38 @@ instance/
 .env
 node_modules/
 dist/
+
+# Local configuration and keys
+.env.*
+!.env*.example
+!.env*.sample
+!.env*.template
+!.env*.dist
+*.key
+*.pem
+*.p12
+*.pfx
+
+# Python and Vite caches and build output
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.vite/
+/build/
+
+# Local logs, runtime databases and SQLite sidecars
+*.log
+*.log.*
+*.pid
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+
+# Generated browser artifacts and frontend build copies
+/.playwright-cli/
+/output/playwright/
+/output/wderp-eac-frontend-build/
