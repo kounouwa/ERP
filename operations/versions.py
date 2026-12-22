@@ -44,11 +44,15 @@ def latest_refs(kind, ids):
 
 
 def track_budget(budget, action, actor):
+    from .monthly import lines_snapshot
+
+    lines = lines_snapshot(budget)
     return record("budget", budget, action, actor, {
         "project": project_data(budget.project), "amount": budget.amount, "note": budget.note,
         "frozen": budget.frozen, "frozen_at": budget.frozen_at, "created_at": budget.created_at,
         "adjusts_id": budget.adjusts_id, "revises_id": budget.revises_id,
         "returned_reason": budget.returned_reason,
+        **({"monthly_lines": lines} if lines else {}),
     }, budget.project_id)
 
 

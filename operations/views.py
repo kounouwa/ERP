@@ -14,12 +14,12 @@ from django.utils.dateparse import parse_date
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST
 
-from . import forecasts, forms, revenue
+from . import forecasts, forms, monthly, revenue
 from .allocation import allocate, pending_for
 from .models import (
     ActionLog, Allocation, AllocationRule, Budget, CompletionForecast, Cost, Entry,
     ExpenseCategory, FinalAccount, FinalAccountDraft, FinancialVersion, Project, ProjectAssignment,
-    ProjectMilestone, ProjectMonthlyPlan, ProjectStage, ProjectTask, Review, Role, SystemParameter,
+    ProjectMilestone, ProjectMonthlyPlan, ProjectStage, ProjectTask, Review, Role, SystemParameter, UsageGuideResult,
 )
 from .organization import mutate as mutate_organization, organization_data
 from .reports import REPORTS, parse_filters, response as report_response
@@ -37,11 +37,11 @@ from .versions import latest, latest_refs, project_data, record, track_budget, t
 
 ROLE_MENUS = {
     Role.MEMBER: ("home", "projects", "timesheets", "reports"),
-    Role.LEAD: ("home", "projects", "budgets", "timesheets", "costs", "reports"),
-    Role.FINANCE: ("home", "organization", "projects", "budgets", "timesheets", "costs", "reports"),
+    Role.LEAD: ("home", "projects", "budgets", "timesheets", "costs", "reports", "monthly"),
+    Role.FINANCE: ("home", "organization", "projects", "budgets", "timesheets", "costs", "reports", "monthly"),
     Role.RESOURCE: ("home", "organization", "projects", "timesheets", "reports"),
-    Role.MANAGEMENT: ("home", "reports"),
-    ADMIN_ROLE: ("home", "organization", "projects", "budgets", "timesheets", "costs", "reports", "system"),
+    Role.MANAGEMENT: ("home", "reports", "monthly"),
+    ADMIN_ROLE: ("home", "organization", "projects", "budgets", "timesheets", "costs", "reports", "system", "monthly"),
 }
 ENTRY_ROLES = (Role.MEMBER, Role.LEAD, Role.RESOURCE, Role.FINANCE)
 OPERATIONS = {
@@ -86,7 +86,8 @@ def identity(user):
             "canViewRates": bool(profile and allows_rates(profile)),
             "canViewPersonAmounts": bool(profile and allows_person_amounts(profile)),
             "reports": [kind for kind, (_, roles) in REPORTS.items() if profile and profile.role in roles],
-            "menus": ROLE_MENUS.get(profile.role if profile else None, ())}
+            "menus": ROLE_MENUS.get(profile.role if profile else None, ()),
+            "guideSeen": UsageGuideResult.objects.filter(user=user).exists()}
 
 
 @never_cache
@@ -144,6 +145,15 @@ def business_view(method):
             return view(request, profile, *args, **kwargs)
         return endpoint
     return decorate
+
+
+@business_view("POST")
+def usage_guide(request, profile):
+    outcome = (parse(request) or {}).get("outcome")
+    if outcome not in UsageGuideResult.Outcome.values:
+        return error("请选择完成或跳过使用引导。")
+    result, _ = UsageGuideResult.objects.get_or_create(user=request.user, defaults={"outcome": outcome})
+    return JsonResponse({"outcome": result.outcome})
 
 
 def entry_data(entry, user, profile, logs, delegate_enabled=None):
@@ -290,13 +300,14 @@ def ledger(request, profile):
                          note=item.note, frozen=item.frozen, frozenAt=item.frozen_at, adjusts=item.adjusts_id,
                          returnedReason=item.returned_reason, revises=item.revises_id,
                          canEdit=(not item.frozen and not item.returned_reason and item.project_id not in finals
-                            and (admin or (project_map.get(item.project_id) and
+                            and not item.lines.exists() and (admin or (project_map.get(item.project_id) and
                                 ProjectAssignment.LEAD in project_roles(user, project_map[item.project_id], timezone.localdate())
                                 and latest("budget", item.pk) is not None
                                 and (latest("budget", item.pk).actor or {}).get("id") == user.pk))),
-                         canRevise=any(row["id"] == item.project_id and row["canBudget"] for row in result),
+                         canRevise=not item.lines.exists() and any(row["id"] == item.project_id and row["canBudget"] for row in result),
+                         monthly=item.lines.exists(),
                          current=frozen.get(item.project_id) == item,
-                         canReview=(not item.frozen and not item.returned_reason and item.project_id not in finals
+                         canReview=(not item.lines.exists() and not item.frozen and not item.returned_reason and item.project_id not in finals
                                     and (item.project_id not in frozen or frozen[item.project_id].pk < item.pk)))
                     for item in budget_rows],
         "allocations": list(allocations),
@@ -694,7 +705,7 @@ def system(request, profile):
         "menus": [{"id": key, "name": label, "roles": [role for role, keys in ROLE_MENUS.items() if key in keys]}
                   for key, label in (("home", "工作台"), ("organization", "组织管理"), ("projects", "项目管理"),
                     ("budgets", "预算管理"), ("timesheets", "工时与费用"), ("costs", "财务核算"),
-                    ("reports", "财务报表"), ("system", "系统管理"))],
+                    ("reports", "财务报表"), ("system", "系统管理"), ("monthly", "月度项目工作"))],
         "operations": [{"id": action, "roles": [*roles, ADMIN_ROLE]} for action, roles in OPERATIONS.items()],
         "approval": {"projectLine": "项目负责人按发生日有效项目分派审批",
                      "delegateLine": "有效期内的代理人可承担项目线审批",
@@ -703,6 +714,7 @@ def system(request, profile):
                      "selfReviewForbidden": True, "bothLinesRequired": True},
         "parameters": list(SystemParameter.objects.values("key", "label", "value", "updated_at")),
         "budgetWarningPercent": budget_warning_percent(),
+        "monthlyMarginPercent": rule.value if (rule := monthly.margin_rule()) else None,
         "dictionary": {"stages": list(forms.STAGES), "projectStages": list(
             ProjectStage.objects.values("id", "name", "company_id", "project_id", "active")),
             "expenseCategories": list(ExpenseCategory.objects.values(
@@ -889,6 +901,19 @@ def change(request, profile, action):
         item = model.objects.filter(pk=pk, project=project).first()
         if item is None:
             return error("记录不存在。", 404)
+
+    if action in ("edit-budget", "revise-budget", "freeze", "return-budget"):
+        has_lines = item.lines.exists()
+        if has_lines and action in ("edit-budget", "revise-budget"):
+            return error("请在月度项目工作中编辑或修订这份预算。", 409)
+        if has_lines:
+            _, draft, _ = monthly.budget_state(project)
+            author_version = latest("budget", item.pk)
+            if (draft != item or not author_version or author_version.action != "monthly_submitted"
+                    or type(data.get("version")) is not int or data["version"] != author_version.pk):
+                return error("只可审核当前已提交版本，请刷新月度项目工作。", 409)
+        elif action == "freeze" and project.budgets.filter(frozen=True, lines__isnull=False).exists():
+            return error("请在月度项目工作中提交和冻结完整的预算版本。", 409)
 
     form_class = {"budget": forms.BudgetForm, "edit-budget": forms.BudgetForm,
                   "revise-budget": forms.BudgetForm, "entry": forms.EntryForm, "revise": forms.EntryForm,

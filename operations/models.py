@@ -406,6 +406,29 @@ class Budget(models.Model):
         verbose_name = "预算版本"
 
 
+class BudgetLine(models.Model):
+    budget = models.ForeignKey(Budget, verbose_name="预算版本", on_delete=models.CASCADE, related_name="lines")
+    month = models.DateField("预算月份")
+    software_revenue = models.DecimalField("软件收入", max_digits=14, decimal_places=2, default=0)
+    hardware_revenue = models.DecimalField("硬件收入", max_digits=14, decimal_places=2, default=0)
+    labor_cost = models.DecimalField("人力成本", max_digits=14, decimal_places=2, default=0)
+    procurement_cost = models.DecimalField("采购成本", max_digits=14, decimal_places=2, default=0)
+    note = models.CharField("说明", max_length=255, blank=True)
+    other_cost = models.DecimalField("其他成本", max_digits=14, decimal_places=2, default=0)
+    updated_by = models.ForeignKey(User, verbose_name="最后保存人", on_delete=models.PROTECT,
+                                   null=True, blank=True, related_name="updated_budget_lines")
+    updated_at = models.DateTimeField("更新时间", auto_now=True)
+
+    class Meta:
+        verbose_name = "月度预算明细"
+        verbose_name_plural = "月度预算明细"
+        ordering = ("month", "pk")
+        constraints = [models.UniqueConstraint(fields=("budget", "month"), name="erp_budget_line_month")]
+
+    def __str__(self):
+        return f"{self.budget_id} {self.month:%Y-%m}"
+
+
 class Review(models.TextChoices):
     PENDING = "pending", "待审核"
     APPROVED = "approved", "通过"
@@ -595,4 +618,41 @@ class FinancialVersion(AppendOnlyRecord):
         verbose_name_plural = "财务归集版本"
         constraints = [models.UniqueConstraint(fields=("kind", "source_id", "number"),
                                                name="erp_unique_financial_version")]
+
+
+class UsageGuideResult(models.Model):
+    class Outcome(models.TextChoices):
+        COMPLETED = "completed", "已完成"
+        SKIPPED = "skipped", "已跳过"
+
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="usage_guide_result")
+    outcome = models.CharField(max_length=9, choices=Outcome.choices)
+    recorded_at = models.DateTimeField(auto_now_add=True)
+
+
+class MarginAlertReview(AppendOnlyRecord):
+    FEEDBACK = "feedback"
+    CONFIRMED = "confirmed"
+    KINDS = ((FEEDBACK, "项目负责人反馈"), (CONFIRMED, "管理层确认已沟通"))
+    project = models.ForeignKey(Project, verbose_name="项目", on_delete=models.PROTECT,
+                                related_name="margin_alert_reviews")
+    month = models.DateField("异常月份")
+    kind = models.CharField("记录类型", max_length=12, choices=KINDS)
+    threshold_percent = models.PositiveSmallIntegerField("预警比例（%）")
+    budget_margin_percent = models.DecimalField("预算毛利率（%）", max_digits=7, decimal_places=2,
+                                                null=True, blank=True)
+    actual_margin_percent = models.DecimalField("实际毛利率（%）", max_digits=7, decimal_places=2,
+                                                null=True, blank=True)
+    basis = models.JSONField("判定依据快照", encoder=DjangoJSONEncoder)
+    note = models.CharField("说明", max_length=500, blank=True)
+    actor = models.ForeignKey(User, verbose_name="操作人", on_delete=models.PROTECT,
+                              related_name="margin_alert_reviews")
+    actor_name = models.CharField("操作人快照", max_length=150)
+    created_at = models.DateTimeField("记录时间", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "毛利异常反馈与确认"
+        verbose_name_plural = "毛利异常反馈与确认"
+        ordering = ("-created_at", "-pk")
+        indexes = [models.Index(fields=("project", "month", "kind"), name="erp_margin_review_lookup")]
 

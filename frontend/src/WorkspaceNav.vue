@@ -1,5 +1,5 @@
 <script setup>
-import { Building2, Calculator, ChartColumn, ChevronDown, ChevronRight, ClipboardList, FileChartColumn,
+import { Building2, Calculator, CalendarDays, ChartColumn, ChevronDown, ChevronRight, ClipboardList, FileChartColumn,
   FolderKanban, House, Settings, Timer, Wallet } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
 import { nav } from './data'
@@ -8,7 +8,7 @@ import { reportKinds } from './navigation'
 const props = defineProps({ account: Object, route: Object, idPrefix: String })
 const expanded = ref({ business: true, reports: false })
 const icons = { home: House, organization: Building2, projects: FolderKanban, budgets: Wallet,
-  timesheets: Timer, costs: Calculator, reports: ChartColumn, system: Settings }
+  timesheets: Timer, costs: Calculator, reports: ChartColumn, system: Settings, monthly: CalendarDays }
 const link = key => {
   const [, href, label] = nav.find(([item]) => item === key)
   return { key, href, label, icon: icons[key] }
@@ -20,6 +20,7 @@ const reports = computed(() => props.account.menus.includes('reports')
   })) : [])
 const groups = computed(() => [
   { ...link('home') },
+  { ...link('monthly'), label: props.account.role === 'management' ? '毛利预警' : link('monthly').label },
   { ...link('organization') },
   { key: 'business', label: '业务管理', icon: ClipboardList, children: business.value },
   { ...link('costs') },

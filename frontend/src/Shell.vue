@@ -5,9 +5,11 @@ import { api } from './erp-api'
 import { homeLabel } from './data'
 import { accountScope, restoreTabs, storeTabs, workspaceRoute } from './navigation'
 import RoleLogin from './RoleLogin.vue'
+import UsageGuide from './UsageGuide.vue'
 import WorkspaceNav from './WorkspaceNav.vue'
 import Contact from './pages/Contact.vue'
 import RoleLedger from './pages/RoleLedger.vue'
+import MonthlyWorkbench from './pages/MonthlyWorkbench.vue'
 
 const account = shallowRef(null)
 const roles = ref([])
@@ -150,12 +152,19 @@ function signIn(user) {
   sessionRevision++
   sessionRequest = null
   authError.value = ''
+  try { sessionStorage.removeItem('erp-guide-shown:' + user.username) } catch { /* Guide outcomes are retained by the server. */ }
   applyAccount(user)
   announceSessionChange()
 }
 
 function pageIsDirty(id) {
   return views.get(id)?.hasUnsavedChanges?.() || (!account.value && id === 'contact' && publicContact.value?.hasUnsavedChanges())
+}
+
+function guideCanNavigate(href) {
+  const target = workspaceRoute(href, account.value)
+  return Boolean(target?.allowed && (!pageIsDirty(route.value?.id) ||
+    window.confirm('切换引导步骤将离开有未保存输入的页面。继续切换？')))
 }
 
 const publicContact = ref(null)
@@ -202,8 +211,8 @@ function moveTo(href, { remember = false, focus = false, replace = false } = {})
     if (replace) history.replaceState(null, '', target)
     else history.pushState(null, '', target)
   }
-  if (account.value) void verifySession()
-  else recordLocation()
+  if (account.value) return verifySession()
+  recordLocation()
 }
 
 function followLink(event) {
@@ -336,8 +345,9 @@ onUnmounted(() => {
         <div class="header-tools">
           <a v-if="showReviews" class="icon-button header-optional" href="/timesheets/?queue=review" aria-label="审批待办" title="审批待办"><Bell :size="18" /></a>
           <a v-if="account" class="icon-button header-optional" href="/contact/" title="联系支持" aria-label="联系支持"><CircleHelp :size="18" /></a>
+          <UsageGuide v-if="account" :key="scope" :account="account" :route="route" :navigate="moveTo" :can-navigate="guideCanNavigate" />
           <details v-if="account" ref="userMenu" class="user-menu" @keydown.esc.stop="userMenu.open = false; userMenu.querySelector('summary').focus()">
-            <summary :title="account.name + ' · ' + account.roleLabel"><span class="avatar"><UserRound :size="16" /></span>
+            <summary data-guide="account-menu" :title="account.name + ' · ' + account.roleLabel"><span class="avatar"><UserRound :size="16" /></span>
               <span class="user-name">{{ account.name }}</span><ChevronDown class="user-chevron" :size="14" /></summary>
             <div class="user-options">
               <div class="user-details"><strong>{{ account.name }}</strong><span>{{ account.roleLabel }}</span><span v-if="company">{{ company }}</span></div>
@@ -365,7 +375,7 @@ onUnmounted(() => {
       <div class="work-area">
         <nav class="tabbar" aria-label="工作页签"><ul ref="tabBar" class="workspace-tabs" @keydown="tabKeys">
           <li v-for="tab in workspaceTabs" :key="tab.id" :class="{ 'current-tab': tab.id === route?.id && route.allowed }">
-            <a :href="tab.href" :aria-current="tab.id === route?.id && route.allowed ? 'page' : undefined">
+            <a :href="tab.href" :data-guide="tab.id === 'home' ? 'home-tab' : undefined" :aria-current="tab.id === route?.id && route.allowed ? 'page' : undefined">
               <House v-if="tab.id === 'home'" :size="15" />{{ tab.label }}
             </a>
             <button v-if="tab.id !== 'home'" type="button" class="tab-close" :aria-label="'关闭' + tab.label + '页签'"
@@ -380,7 +390,9 @@ onUnmounted(() => {
           </div>
           <div v-for="tab in mountedTabs" v-show="route?.allowed && route.id === tab.id" :key="scope + tab.id" class="workspace-view">
             <Contact v-if="tab.page === 'contact'" :ref="view => bindView(tab.id, view)" />
-            <RoleLedger v-else :ref="view => bindView(tab.id, view)" :route="tab" :account="account" :admin-url="adminUrl"
+            <MonthlyWorkbench v-else-if="tab.page === 'monthly'" :ref="view => bindView(tab.id, view)"
+              :route="tab" :account="account" :active="route?.allowed && route.id === tab.id" :refresh="refresh" />
+            <RoleLedger v-else :ref="view => bindView(tab.id, view)" :route="tab.id === 'home' && route?.id === 'home' ? route : tab" :account="account" :admin-url="adminUrl"
               :active="route?.allowed && route.id === tab.id" :refresh="refresh"
               @navigate="moveTo($event, { remember: true })" @replace-query="replaceQuery(tab.id, $event)" />
           </div>

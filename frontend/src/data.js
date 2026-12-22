@@ -2,6 +2,7 @@ export const homeLabel = '首页'
 
 export const nav = [
   ['home', '/', homeLabel],
+  ['monthly', '/monthly/', '月度项目工作'],
   ['organization', '/organization/', '组织管理'],
   ['projects', '/projects/', '项目管理'],
   ['budgets', '/budgets/', '预算管理'],

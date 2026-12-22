@@ -1,10 +1,11 @@
 from django.urls import path
 
-from . import views
+from . import monthly_views, views
 
 urlpatterns = [
     path("session/", views.session),
     path("logout/", views.sign_out),
+    path("usage-guide/", views.usage_guide),
     path("ledger/", views.ledger),
     path("catalog/<int:project_id>/", views.catalog),
     path("organization/", views.organization),
@@ -21,6 +22,9 @@ urlpatterns = [
     path("projects/<int:project_id>/planning/", views.project_planning),
     path("projects/<int:project_id>/planning/<slug:action>/", views.project_planning_action),
     path("system/", views.system),
+    path("monthly/tasks/", monthly_views.tasks),
+    path("monthly/projects/<int:project_id>/", monthly_views.detail),
+    path("monthly/projects/<int:project_id>/<slug:action>/", monthly_views.action),
     path("history/<slug:kind>/<int:source_id>/", views.history),
     path("history/<slug:kind>/<int:source_id>/<int:version_id>/", views.history),
     path("actions/<slug:action>/", views.change),

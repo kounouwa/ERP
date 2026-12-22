@@ -149,7 +149,8 @@ def launch():
     node = shutil.which("node.exe")
     vite = FRONTEND / "node_modules/vite/bin/vite.js"
     for path in (ROOT / "manage.py", vite, MYSQL / "bin/mysqld.exe",
-                 DATA / "auto.cnf", DATA / "mysql.ibd", DATA / "erp_contacts"):
+                 DATA / "auto.cnf", DATA / "mysql.ibd", DATA / "erp_contacts",
+                 FRONTEND / "dist/index.html", FRONTEND / "dist/monthly/index.html"):
         if not path.exists():
             raise RuntimeError(f"缺少现有运行依赖或正式数据库文件 {path}。")
     if not node:
@@ -176,7 +177,7 @@ def launch():
 
     # 先检查所有端口，再启动，冲突时尽早给出中文提示。
     entries = {3307: [MYSQL / "bin/mysqld.exe"],
-               8010: [PYTHON, ROOT / "manage.py"], 5173: [vite]}
+               8010: [PYTHON, ROOT / "manage.py"], 5173: [vite, " preview "]}
     running = {port: check_listener(port, paths) for port, paths in entries.items()}
     launched = None
     if not running[3307]:
@@ -205,12 +206,13 @@ def launch():
     launched = None
     if not running[5173]:
         launched = start_process("Vue", [
-            node, vite, FRONTEND, "--host", "127.0.0.1",
-            "--port", "5173", "--strictPort",
+            node, vite, "preview", FRONTEND, "--host", "127.0.0.1",
+            "--port", "5173", "--strictPort", "--configLoader", "native",
         ], FRONTEND)
     else:
         print("复用已运行的 Vue", flush=True)
-    wait_ready("Vue（5173）", lambda: "/src/entries/home.js" in get_page(HOME), launched)
+    wait_ready("Vue（5173）", lambda: all(
+        '/assets/' in get_page(url) for url in (HOME, HOME + 'monthly/')), launched)
     check_listener(5173, entries[5173])
     wait_ready("前端到 Django 的 API 代理", lambda: check_api(HOME + "api/erp/session/"))
     print(f"\nWD财务系统启动成功，首页 {HOME}\n关闭启动窗口后，服务继续运行。", flush=True)
