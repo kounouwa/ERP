@@ -1,0 +1,1095 @@
+import json
+from functools import wraps
+from decimal import Decimal, InvalidOperation
+
+from django.contrib.auth import authenticate, get_user_model, login, logout
+from django.conf import settings
+from django.core.cache import cache
+from django.core.exceptions import ValidationError
+from django.db import DatabaseError, IntegrityError, connection, transaction
+from django.db.models import Q, Sum
+from django.http import JsonResponse
+from django.utils import timezone
+from django.utils.dateparse import parse_date
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_http_methods, require_POST
+
+from . import forecasts, forms, monthly, revenue
+from .allocation import allocate, pending_for
+from .models import (
+    ActionLog, Allocation, AllocationRule, Budget, CompletionForecast, Cost, Entry,
+    ExpenseCategory, FinalAccount, FinalAccountDraft, FinancialVersion, Project, ProjectAssignment,
+    ProjectMilestone, ProjectMonthlyPlan, ProjectStage, ProjectTask, Review, Role, SystemParameter,
+)
+from .organization import mutate as mutate_organization, organization_data
+from .reports import REPORTS, parse_filters, response as report_response
+from .locking import lock_project, serialize_sqlite_write
+from .services import (
+    ADMIN_ROLE, access_profile, allows_person_amounts, allows_rates, applicable_staff_rates, approved,
+    budget_warning_percent, effective_department,
+    can_publish_project_actual, contributor_counts, employee_company, entries_for, entry_review_logs, financial_projects,
+    money, project_roles, projects_for,
+    entry_minutes, project_delegate_review_enabled, restricted_labor_projects, restricts_labor_hours,
+    review_departments, review_lines, scope_company, totals,
+    visible_rates,
+)
+from .versions import latest, latest_refs, project_data, record, track_budget, track_cost, track_entry
+
+ROLE_MENUS = {
+    Role.MEMBER: ("home", "projects", "timesheets", "reports"),
+    Role.LEAD: ("home", "projects", "budgets", "timesheets", "costs", "reports", "monthly"),
+    Role.FINANCE: ("home", "organization", "projects", "budgets", "timesheets", "costs", "reports", "monthly"),
+    Role.RESOURCE: ("home", "organization", "projects", "timesheets", "reports"),
+    Role.MANAGEMENT: ("home", "reports", "monthly"),
+    ADMIN_ROLE: ("home", "organization", "projects", "budgets", "timesheets", "costs", "reports", "system", "monthly"),
+}
+ENTRY_ROLES = (Role.MEMBER, Role.LEAD, Role.RESOURCE, Role.FINANCE)
+OPERATIONS = {
+    "budget": (Role.LEAD,), "edit-budget": (Role.LEAD,), "revise-budget": (Role.LEAD,),
+    "freeze": (Role.FINANCE,), "return-budget": (Role.FINANCE,),
+    "entry": ENTRY_ROLES, "revise": ENTRY_ROLES, "review": (Role.LEAD, Role.RESOURCE),
+    "confirm-entry": (), "coordinate": (Role.RESOURCE,), "post": (Role.FINANCE,),
+    "allocate": (Role.FINANCE,), "close": (Role.FINANCE,),
+}
+
+
+def error(message, status=400, **fields):
+    return JsonResponse({"error": message, **fields}, status=status)
+
+
+FINAL_DRAFT_ROLES = (Role.FINANCE, ADMIN_ROLE)
+
+
+def final_draft_data(draft, can_view_amount):
+    if draft is None:
+        return None
+    return {"id": draft.pk, "amount": draft.amount if can_view_amount else None,
+            "budget": draft.budget_id, "note": draft.note, "updatedAt": draft.updated_at}
+
+
+def parse(request):
+    if request.content_type != "application/json":
+        return None
+    try:
+        data = json.loads(request.body)
+    except (ValueError, UnicodeError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def identity(user):
+    profile = access_profile(user)
+    return {"username": user.get_username(), "name": user.first_name or user.get_username(),
+            "role": profile.role if profile else None, "superuser": user.is_superuser,
+            "roleLabel": "超级管理员" if user.is_superuser else (profile.get_role_display() if profile else ""),
+            "company": scope_company(profile),
+            "canViewRates": bool(profile and allows_rates(profile)),
+            "canViewPersonAmounts": bool(profile and allows_person_amounts(profile)),
+            "reports": [kind for kind, (_, roles) in REPORTS.items() if profile and profile.role in roles],
+            "menus": ROLE_MENUS.get(profile.role if profile else None, ())}
+
+
+@never_cache
+@require_http_methods(["GET", "POST"])
+def session(request):
+    roles = list(Role.choices)
+    if not settings.ERP_LAN_MODE:
+        roles.append((ADMIN_ROLE, "超级管理员"))
+    if request.method == "GET":
+        profile = access_profile(request.user)
+        account = identity(request.user) if profile and profile.role in dict(roles) else None
+        return JsonResponse({"account": account, "roles": roles, "stages": list(forms.STAGES), "tasks": []})
+    data = parse(request) or {}
+    username, password, role = (data.get(key) for key in ("username", "password", "role"))
+    if not all(isinstance(value, str) and value and len(value) <= limit
+               for value, limit in ((username, 150), (password, 256), (role, 16))) or role not in dict(roles):
+        return error("请选择角色并填写账号及密码。")
+    key = f"erp-role-login:{request.META.get('REMOTE_ADDR', 'local')}"
+    cache.add(key, 0, 60)
+    try:
+        attempts = cache.incr(key)
+    except ValueError:
+        cache.add(key, 1, 60)
+        attempts = 1
+    if attempts > 20:
+        return error("尝试过于频繁，请稍后重试。", 429)
+    user = authenticate(request, username=username.strip(), password=password)
+    profile = access_profile(user) if user else None
+    if profile is None or profile.role != role:
+        return error("角色、账号或密码不匹配。", 403)
+    login(request, user)
+    return JsonResponse({"account": identity(user)})
+
+
+@never_cache
+@require_POST
+def sign_out(request):
+    logout(request)
+    return JsonResponse({"account": None})
+
+
+def business_view(method):
+    def decorate(view):
+        @never_cache
+        @require_http_methods([method])
+        @wraps(view)
+        def endpoint(request, *args, **kwargs):
+            if not request.user.is_authenticated:
+                return error("请先登录。", 401)
+            profile = access_profile(request.user)
+            if profile is None:
+                return error("该账号未分配业务角色。", 403)
+            if settings.ERP_LAN_MODE and profile.role == ADMIN_ROLE:
+                return error("请在本机登录超级管理员。", 403)
+            return view(request, profile, *args, **kwargs)
+        return endpoint
+    return decorate
+
+
+def entry_data(entry, user, profile, logs, delegate_enabled=None):
+    history, current = logs
+    admin = profile.role == ADMIN_ROLE
+    lines = review_lines(entry, user, profile, current, delegate_enabled)
+    editable = ((admin or entry.author_id == user.pk) and not entry.posted
+                and Review.RETURNED in (entry.project_review, entry.resource_review))
+    can_view_expense = entry.author_id == user.pk or allows_person_amounts(profile)
+    hide_hours = entry.posted and restricts_labor_hours(profile)
+    return {
+        "id": entry.pk, "project": entry.project_id, "projectCode": entry.project.code,
+        "author": entry.author.first_name or entry.author.get_username(), "day": entry.day,
+        "stage": entry.stage, "task": entry.task, "description": entry.description,
+        "department": entry.department_snapshot, "minutes": None if hide_hours else entry.minutes,
+        "importedHours": None if hide_hours else entry.imported_hours,
+        "ownershipConfirmed": entry.ownership_confirmed,
+        "expense": entry.expense if can_view_expense else None,
+        "expenseCategory": entry.expense_category, "resourceNote": entry.resource_note,
+        "projectReview": entry.get_project_review_display(), "resourceReview": entry.get_resource_review_display(),
+        "posted": entry.posted, "reviewLines": lines,
+        "reviewNotes": history, "edit": editable,
+        "coordinate": (admin or entry.department_at_occurrence_id in review_departments(profile))
+                        and entry.author_id != user.pk and not entry.posted,
+        "confirmOwnership": admin and not entry.ownership_confirmed and not entry.posted,
+        "post": (profile.role in (Role.FINANCE, ADMIN_ROLE) and entry.ownership_confirmed
+                 and approved(entry) and not entry.posted and (admin or entry.project.company_id == scope_company(profile))),
+    }
+
+
+@business_view("GET")
+def ledger(request, profile):
+    user = request.user
+    admin = profile.role == ADMIN_ROLE
+    page = request.GET.get("page")
+    if page and ("reports" if page == "final-accounts" else page) not in ROLE_MENUS[profile.role]:
+        return error("当前角色没有此页面权限。", 403)
+    projects = list(projects_for(user, profile).select_related("company", "owner_department", "lead", "alternate")
+                    .order_by("code"))
+    project_map = {project.pk: project for project in projects}
+    finance_ids = list(financial_projects(user, profile).values_list("pk", flat=True))
+    finance_set = set(finance_ids)
+    display_entries = []
+    if page in (None, "home", "timesheets"):
+        entries = list(entries_for(user, profile).select_related("project", "author").order_by("-day", "-pk"))
+        reviews = entry_review_logs(entries)
+        delegate_enabled = project_delegate_review_enabled()
+        for entry in entries:
+            display_entries.append(entry_data(entry, user, profile,
+                reviews.get(f"entry:{entry.pk}", ([], [])), delegate_enabled))
+
+    frozen = {}
+    budgets = Budget.objects.filter(project_id__in=finance_ids).select_related("project").order_by("-pk")
+    for budget in budgets.filter(frozen=True):
+        frozen.setdefault(budget.project_id, budget)
+    cost_totals = totals(finance_ids)
+    restricted_projects = restricted_labor_projects(finance_ids, profile)
+    counts = contributor_counts(finance_ids) if profile.role == Role.LEAD and not allows_person_amounts(profile) else {}
+    warning_percent = budget_warning_percent() if finance_ids else 100
+    finals = {item.project_id: item for item in FinalAccount.objects.filter(project_id__in=project_map)
+              .select_related("budget")}
+    final_drafts = ({item.project_id: item for item in FinalAccountDraft.objects.filter(project_id__in=finance_ids)}
+                    if profile.role in FINAL_DRAFT_ROLES else {})
+    result = []
+    today = timezone.localdate()
+    for project in projects:
+        final = finals.get(project.pk)
+        open_project = bool(project.ownership_confirmed and project.company_id and project.owner_department_id
+                            and not project.archived and final is None)
+        roles = project_roles(user, project, today) if open_project and (admin or profile.role in ENTRY_ROLES) else set()
+        lead = admin or (profile.role == Role.LEAD and ProjectAssignment.LEAD in roles)
+        can_enter = (admin or bool(roles & {ProjectAssignment.LEAD, ProjectAssignment.MEMBER})) and (
+            admin or scope_company(profile) == project.company_id)
+        row = {
+            "id": project.pk, "code": project.code, "name": project.name,
+            "company": project.company.name if project.company_id else "待确认公司",
+            "companyId": project.company_id,
+            "department": project.owner_department.name if project.owner_department_id else project.department,
+            "departmentId": project.owner_department_id, "ownershipConfirmed": project.ownership_confirmed,
+            "phase": project.phase, "description": project.description, "archived": project.archived,
+            "closed": final is not None, "canBudget": open_project and lead, "canEnter": open_project and can_enter,
+        }
+        if project.pk in finance_set:
+            costs = cost_totals[project.pk]
+            total = sum(costs.values())
+            baseline = frozen.get(project.pk)
+            published = project.pk not in restricted_projects and can_publish_project_actual(profile, total, counts.get(project.pk, 0))
+            row.update({"costs": costs if published and (allows_person_amounts(profile) or profile.role != Role.LEAD) else None,
+                        "total": total if published else None, "baseline": baseline.amount if baseline else None,
+                        "overBudget": bool(published and baseline and total > baseline.amount),
+                        "budgetWarning": bool(published and baseline and baseline.amount and warning_percent < 100
+                                              and total * 100 >= baseline.amount * warning_percent),
+                        "final": {"id": final.pk, "amount": final.amount if published else None,
+                                  "difference": final.amount - final.budget.amount if published else None,
+                                  "budget": final.budget_id} if final else None,
+                        "baselineId": baseline.pk if baseline else None,
+                        "finalDraft": final_draft_data(final_drafts.get(project.pk), published)})
+        result.append(row)
+
+    summary = {}
+    if profile.role in (Role.MANAGEMENT, ADMIN_ROLE):
+        for row in result:
+            project = project_map[row["id"]]
+            key = (project.company_id, project.owner_department_id or project.department)
+            group = summary.setdefault(key, {"company": project.company.name if project.company_id else "待确认公司",
+                "department": row["department"], "projects": 0, "budgets": 0, "cost": 0,
+                "finalized": 0, "variance": 0, "laborBreakdownRestricted": False})
+            group["projects"] += 1
+            group["budgets"] += row.get("baseline") or 0
+            group["cost"] += row.get("total") or 0
+            group["laborBreakdownRestricted"] |= project.pk in restricted_projects
+            if row.get("final"):
+                group["finalized"] += 1
+                group["variance"] += row["final"]["difference"] or 0
+        for group in summary.values():
+            if group["laborBreakdownRestricted"]:
+                group["cost"] = group["variance"] = None
+        if profile.role == Role.MANAGEMENT:
+            return JsonResponse({"summary": list(summary.values())})
+
+    show_accounting = profile.role in (Role.FINANCE, ADMIN_ROLE) and page in (None, "costs", "home")
+    cost_details = list(Cost.objects.filter(project_id__in=finance_ids).order_by("-pk").values(
+        "id", "project_id", "project__code", "kind", "amount", "entry_id", "allocation_id",
+        "department_id", "occurred_on", "source_version_id",
+    )) if show_accounting and page != "home" else []
+    if not allows_person_amounts(profile):
+        for cost in cost_details:
+            if cost["kind"] != "allocated":
+                cost["amount"] = None
+    batches = Allocation.objects.none()
+    if show_accounting:
+        batches = Allocation.objects.all() if admin else Allocation.objects.filter(company_id=scope_company(profile)) if scope_company(profile) else batches
+    allocations = batches.order_by("-pk").values(
+        "id", "reference", "department", "department_ref_id", "start", "end", "amount", "status", "method",
+        "weights", "beneficiary_ids", "rule_version__source_id",
+    )
+    budget_rows = budgets if page in (None, "budgets", "home") else []
+    return JsonResponse({
+        "projects": result,
+        "entries": display_entries,
+        "summary": list(summary.values()),
+        "costDetails": cost_details,
+        "budgets": [dict(id=item.pk, project=item.project_id, code=item.project.code, amount=item.amount,
+                         note=item.note, frozen=item.frozen, frozenAt=item.frozen_at, adjusts=item.adjusts_id,
+                         returnedReason=item.returned_reason, revises=item.revises_id,
+                         canEdit=(not item.frozen and not item.returned_reason and item.project_id not in finals
+                            and not item.lines.exists() and (admin or (project_map.get(item.project_id) and
+                                ProjectAssignment.LEAD in project_roles(user, project_map[item.project_id], timezone.localdate())
+                                and latest("budget", item.pk) is not None
+                                and (latest("budget", item.pk).actor or {}).get("id") == user.pk))),
+                         canRevise=not item.lines.exists() and any(row["id"] == item.project_id and row["canBudget"] for row in result),
+                         monthly=item.lines.exists(),
+                         current=frozen.get(item.project_id) == item,
+                         canReview=(not item.lines.exists() and not item.frozen and not item.returned_reason and item.project_id not in finals
+                                    and (item.project_id not in frozen or frozen[item.project_id].pk < item.pk)))
+                    for item in budget_rows],
+        "allocations": list(allocations),
+    })
+
+
+def project_catalog(project):
+    stages = ProjectStage.objects.filter(active=True).filter(
+        Q(project=project) | Q(project__isnull=True, company_id__in=[project.company_id]) |
+        Q(project__isnull=True, company__isnull=True)
+    )
+    names = list(dict.fromkeys(stages.values_list("name", flat=True)))
+    tasks = ProjectTask.objects.filter(active=True, stage__in=stages).filter(
+        Q(project=project) | Q(project__isnull=True)).order_by("name", "pk")
+    categories = ExpenseCategory.objects.filter(company=project.company, active=True).order_by("code")
+    return {"stages": names or list(forms.STAGES), "tasks": list(tasks.values("id", "stage__name", "name")),
+            "expenseCategories": list(categories.values("id", "code", "name"))}
+
+
+@business_view("GET")
+def catalog(request, profile, project_id):
+    project = projects_for(request.user, profile).filter(pk=project_id).first()
+    if project is None and entries_for(request.user, profile).filter(project_id=project_id, author=request.user).exists():
+        project = Project.objects.get(pk=project_id)
+    if project is None:
+        return error("没有该项目资料的查看权限。", 403)
+    return JsonResponse(project_catalog(project))
+
+
+@business_view("GET")
+def organization(request, profile):
+    if profile.role not in (ADMIN_ROLE, Role.RESOURCE, Role.FINANCE):
+        return error("当前角色没有组织数据查看权限。", 403)
+    return organization_data(request.user, profile)
+
+
+@business_view("GET")
+def project_planning(request, profile, project_id):
+    unavailable = revenue_storage_unavailable()
+    if unavailable:
+        return unavailable
+    project = projects_for(request.user, profile).filter(pk=project_id).first()
+    if project is None:
+        return error("没有该项目的查看权限。", 403)
+    closed = FinalAccount.objects.filter(project=project).exists()
+    can_read_draft = profile.role in FINAL_DRAFT_ROLES
+    draft_details = {}
+    if can_read_draft:
+        draft = FinalAccountDraft.objects.filter(project=project).first()
+        budgets = Budget.objects.filter(project=project, frozen=True).order_by("-pk")
+        draft_details = {
+            "finalDraft": final_draft_data(draft, not restricted_labor_projects([project.pk], profile)),
+            "frozenBudgets": [{"id": item.pk, "amount": item.amount, "frozenAt": item.frozen_at,
+                               "current": index == 0} for index, item in enumerate(budgets)],
+        }
+    return JsonResponse({"project": {"id": project.pk, "code": project.code, "contract": project.contract_amount,
+        "start": project.starts_on, "end": project.ends_on},
+        "milestones": list(ProjectMilestone.objects.filter(project=project, active=True).order_by("due_on", "pk")
+            .values("id", "name", "due_on", "amount", "weight", "progress", "evidence")),
+        "monthlyPlans": list(ProjectMonthlyPlan.objects.filter(project=project, active=True).order_by("month")
+            .values("id", "month", "labor_cost", "direct_cost", "allocated_cost", "actual")),
+        "finalDraft": None, **draft_details, "canEdit": can_read_draft and not closed})
+
+
+@business_view("POST")
+@serialize_sqlite_write
+def project_planning_action(request, profile, project_id, action):
+    unavailable = revenue_storage_unavailable()
+    if unavailable:
+        return unavailable
+    if profile.role not in (Role.FINANCE, ADMIN_ROLE):
+        return error("只有财务可维护项目成本计划、里程碑和预决算。", 403)
+    project = financial_projects(request.user, profile).filter(pk=project_id).first()
+    if project is None:
+        return error("项目不在当前财务授权范围内。", 403)
+    data = parse(request)
+    if data is None:
+        return error("请提交有效的 JSON。", 422)
+    try:
+        with transaction.atomic():
+            project = lock_project(project.pk)
+            if FinalAccount.objects.select_for_update().filter(project=project).exists():
+                return error("项目已最终决算并锁定。", 409)
+            if action == "final-draft":
+                budget_id = data.get("budget")
+                budget = Budget.objects.filter(pk=budget_id, project=project, frozen=True).first() if type(budget_id) is int else None
+                if budget is None:
+                    return error("请选择该项目有效的冻结预算版本。", 422)
+                if project.entries.filter(posted=False).exists() or pending_for(project):
+                    return error("须先处理全部待审工时和待分摊成本。", 409)
+                amount = project.costs.aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
+                draft, created = FinalAccountDraft.objects.get_or_create(project=project, defaults={
+                    "budget": budget, "amount": amount, "note": str(data.get("note", ""))[:255],
+                    "created_by": request.user, "updated_by": request.user})
+                if not created:
+                    draft.budget, draft.amount = budget, amount
+                    draft.note = str(data.get("note", ""))[:255]
+                    draft.updated_by = request.user
+                    draft.save()
+                record("final_draft", draft, "saved", request.user,
+                    {"budget": budget.pk, "amount": amount, "note": draft.note}, project.pk)
+                ActionLog.objects.create(actor=request.user, action="final_draft", target=f"project:{project.pk}",
+                                         details={"draft": draft.pk, "amount": str(amount)})
+                data = final_draft_data(draft, not restricted_labor_projects([project.pk], profile))
+                return JsonResponse({**data, "saved": True}, status=201 if created else 200)
+            if action == "milestones":
+                items = data.get("items")
+                if not isinstance(items, list) or len(items) > 120:
+                    return error("里程碑列表格式无效。", 422)
+                prepared = []
+                total_amount = Decimal("0.00")
+                total_weight = Decimal("0.0000")
+                ids = set()
+                for row in items:
+                    if not isinstance(row, dict):
+                        return error("里程碑行格式无效。", 422)
+                    name, evidence = str(row.get("name", "")).strip(), str(row.get("evidence", "")).strip()
+                    due_on = parse_date(str(row.get("dueOn", "")))
+                    amount = revenue._amount(row.get("amount"))
+                    weight = Decimal(str(row.get("weight", "0")))
+                    progress = Decimal(str(row.get("progress", "0")))
+                    milestone_id = row.get("id")
+                    if (not name or len(name) > 120 or len(evidence) > 255 or not due_on
+                        or weight < 0 or weight > 100 or progress < 0 or progress > 100):
+                        return error("里程碑名称、日期、权重或进度无效。", 422)
+                    if project.starts_on and due_on < project.starts_on or project.ends_on and due_on > project.ends_on:
+                        return error("里程碑日期必须在项目起止日期内。", 422)
+                    if milestone_id:
+                        if type(milestone_id) is not int or milestone_id in ids or not ProjectMilestone.objects.filter(pk=milestone_id, project=project, active=True).exists():
+                            return error("里程碑编号重复或不属于当前项目。", 422)
+                        ids.add(milestone_id)
+                    total_amount += amount
+                    total_weight += weight
+                    prepared.append((milestone_id, name, due_on, amount, weight, progress, evidence))
+                if total_amount != project.contract_amount or total_weight not in (Decimal("0"), Decimal("100")):
+                    return error("里程碑金额须按分合计等于合同额，权重合计须为 0 或 100。", 422)
+                kept = set()
+                for milestone_id, name, due_on, amount, weight, progress, evidence in prepared:
+                    item = ProjectMilestone.objects.filter(pk=milestone_id, project=project).first() if milestone_id else ProjectMilestone(project=project)
+                    item.name, item.due_on, item.amount, item.weight, item.progress, item.evidence = name, due_on, amount, weight, progress, evidence
+                    item.active = True
+                    item.full_clean()
+                    item.save()
+                    kept.add(item.pk)
+                    record("milestone", item, "saved", request.user,
+                        {"name": name, "due_on": due_on, "amount": amount, "weight": weight,
+                         "progress": progress, "evidence": evidence}, project.pk)
+                for removed in ProjectMilestone.objects.filter(project=project, active=True).exclude(pk__in=kept):
+                    removed.active = False
+                    removed.save(update_fields=("active",))
+                    record("milestone", removed, "deactivated", request.user,
+                        {"name": removed.name, "due_on": removed.due_on, "amount": removed.amount,
+                         "weight": removed.weight, "progress": removed.progress, "evidence": removed.evidence}, project.pk)
+                return JsonResponse({"saved": len(prepared)})
+            if action == "monthly-plans":
+                items = data.get("items")
+                if not isinstance(items, list) or len(items) > 120:
+                    return error("月计划列表格式无效。", 422)
+                prepared = []
+                seen_months = set()
+                for row in items:
+                    month = parse_date(str(row.get("month", ""))) if isinstance(row, dict) else None
+                    if not month or month.day != 1:
+                        return error("月份必须使用每月 1 日。", 422)
+                    if month in seen_months:
+                        return error("月计划不能包含重复月份。", 422)
+                    seen_months.add(month)
+                    item = ProjectMonthlyPlan.objects.filter(project=project, month=month).first()
+                    if item and item.actual:
+                        return error("已入账月份计划不可修改。", 409)
+                    if project.starts_on and month < project.starts_on.replace(day=1) or project.ends_on and month > project.ends_on.replace(day=1):
+                        return error("计划月份必须处于项目执行周期内。", 422)
+                    try:
+                        components = [Decimal(str(row.get(key, "0"))) for key in ("laborCost", "directCost", "allocatedCost")]
+                    except (InvalidOperation, TypeError, ValueError):
+                        return error("成本计划金额格式无效。", 422)
+                    if any(not amount.is_finite() or amount < 0 or amount != amount.quantize(Decimal("0.01")) for amount in components):
+                        return error("月计划金额须为非负两位小数。", 422)
+                    total = sum(components, Decimal("0.00"))
+                    if not Decimal("10000.00") <= total <= Decimal("50000.00"):
+                        return error("每项目每月计划成本须在 10,000 至 50,000 元。", 422)
+                    prepared.append((item, month, components))
+                for item, month, components in prepared:
+                    item = item or ProjectMonthlyPlan(project=project, month=month)
+                    item.labor_cost, item.direct_cost, item.allocated_cost = components
+                    item.active = True
+                    item.full_clean()
+                    item.save()
+                    record("monthly_plan", item, "saved", request.user,
+                        {"month": month, "labor_cost": item.labor_cost, "direct_cost": item.direct_cost,
+                         "allocated_cost": item.allocated_cost, "active": True}, project.pk)
+                keep_months = [month for _, month, _ in prepared]
+                removed = ProjectMonthlyPlan.objects.filter(project=project, active=True, actual=False)
+                if keep_months:
+                    removed = removed.exclude(month__in=keep_months)
+                for item in removed:
+                    item.active = False
+                    item.save(update_fields=("active",))
+                    record("monthly_plan", item, "deactivated", request.user,
+                        {"month": item.month, "labor_cost": item.labor_cost, "direct_cost": item.direct_cost,
+                         "allocated_cost": item.allocated_cost, "active": False}, project.pk)
+                return JsonResponse({"saved": len(items)})
+            return error("项目计划操作不存在。", 404)
+    except (ValueError, InvalidOperation) as exc:
+        return error(str(exc), 422)
+    except ValidationError as exc:
+        return error(" ".join(exc.messages), 422)
+
+
+@business_view("POST")
+@transaction.atomic
+def organization_action(request, profile, action):
+    data = parse(request)
+    if data is None:
+        return error("请输入有效的 JSON 数据。")
+    return mutate_organization(action, request.user, profile, data)
+
+
+@business_view("GET")
+def report(request, profile, kind):
+    try:
+        return report_response(kind, request, profile)
+    except DatabaseError as exc:
+        # A database migrated only through the legacy pilot level can still open
+        # reports while the additive project fields await the approved upgrade.
+        if "no such column" in str(exc).lower() or "unknown column" in str(exc).lower():
+            return JsonResponse({"kind": kind, "rows": [], "totals": {}, "filtersAvailable": {
+                "companies": [], "departments": [], "projects": [], "people": [],
+            }, "legacyStorage": True})
+        raise
+
+
+@business_view("GET")
+def report_csv(request, profile, kind):
+    return report_response(kind, request, profile, as_csv=True)
+
+
+@business_view("GET")
+def forecast_summary(request, profile):
+    if profile.role not in forecasts.FORECAST_ROLES:
+        return error("当前角色没有预计完工成本权限。", 403)
+    unavailable = forecast_storage_unavailable()
+    if unavailable:
+        return unavailable
+    if request.GET.get("person"):
+        return error("预计完工成本按项目统计。")
+    try:
+        filters = parse_filters("project", request, profile)
+    except ValueError as exc:
+        return error(str(exc))
+    return JsonResponse(forecasts.summary(request.user, profile, filters))
+
+
+@business_view("GET")
+def revenue_summary(request, profile):
+    if profile.role not in (Role.MANAGEMENT, Role.FINANCE, ADMIN_ROLE):
+        return error("当前角色没有公司经营收入权限。", 403)
+    unavailable = revenue_storage_unavailable()
+    if unavailable:
+        return unavailable
+    result = revenue.summary(request.user, profile, request.GET)
+    if "error" in result:
+        return error(result["error"], 400)
+    return JsonResponse(result)
+
+
+@business_view("GET")
+def revenue_project(request, profile, project_id):
+    unavailable = revenue_storage_unavailable()
+    if unavailable:
+        return unavailable
+    rows = revenue.evidence_rows(request.user, profile, project_id)
+    if rows is None:
+        return error("项目不在当前授权范围内。", 404)
+    return JsonResponse({"evidence": rows})
+
+
+@business_view("POST")
+def revenue_action(request, profile, action):
+    unavailable = revenue_storage_unavailable()
+    if unavailable:
+        return unavailable
+    data = parse(request)
+    if data is None:
+        return error("请提交有效的 JSON 数据。")
+    if action == "evidence":
+        return revenue.create_evidence(request.user, profile, data)
+    if action == "recognize":
+        return revenue.recognize(request.user, profile, data)
+    if action == "correction":
+        return revenue.correct(request.user, profile, data)
+    return error("收入操作不存在。", 404)
+
+
+def revenue_storage_unavailable():
+    from .models import FinalAccountDraft, ProjectMilestone, ProjectMonthlyPlan, RevenueCorrection, RevenueEvidence, RevenueRecognition
+    required = (FinalAccountDraft, ProjectMilestone, ProjectMonthlyPlan, RevenueCorrection, RevenueEvidence, RevenueRecognition)
+    try:
+        tables = connection.introspection.table_names()
+        available = all(model._meta.db_table in tables for model in required)
+        if available:
+            columns = {item.name for item in connection.introspection.get_table_description(
+                connection.cursor(), Project._meta.db_table)}
+            available = {"project_type", "contract_amount", "revenue_method", "starts_on", "ends_on"}.issubset(columns)
+    except DatabaseError:
+        available = False
+    if available:
+        return None
+    return error("经营收入数据库结构尚未就绪，请先在独立数据库完成 operations.0014 升级。", 503,
+                 code="revenue_storage_unavailable")
+
+
+@business_view("GET")
+def forecast_history(request, profile, project_id, version=None):
+    if profile.role not in forecasts.FORECAST_ROLES:
+        return error("当前角色没有预计完工成本权限。", 403)
+    unavailable = forecast_storage_unavailable()
+    if unavailable:
+        return unavailable
+    project = financial_projects(request.user, profile).filter(pk=project_id).first()
+    if project is None:
+        return error("请选择有预测权限的项目。", 403)
+    if version is None:
+        return JsonResponse(forecasts.project_history(request.user, profile, project))
+    snapshots = forecasts.scoped_snapshots(request.user, profile)
+    snapshot = snapshots.filter(project=project, version=version).first()
+    if snapshot is None:
+        return error("预测版本不存在。", 404)
+    return JsonResponse(forecasts.snapshot_detail(snapshot, profile))
+
+
+@business_view("POST")
+def forecast_capture(request, profile, project_id):
+    if profile.role not in forecasts.FORECAST_ROLES:
+        return error("当前角色没有预计完工成本权限。", 403)
+    unavailable = forecast_storage_unavailable()
+    if unavailable:
+        return unavailable
+    data = parse(request)
+    if data is None:
+        return error("请输入有效的 JSON 数据。")
+    try:
+        snapshot, created = forecasts.capture(request.user, profile, project_id, data)
+    except PermissionError as exc:
+        return error(str(exc), 403)
+    except forecasts.ForecastConflict as exc:
+        return error(str(exc), 409)
+    except ValueError as exc:
+        return error(str(exc), 422)
+    return JsonResponse(forecasts.snapshot_data(snapshot, profile), status=201 if created else 200)
+
+
+def forecast_storage_unavailable():
+    try:
+        available = CompletionForecast._meta.db_table in connection.introspection.table_names()
+    except DatabaseError:
+        available = False
+    if available:
+        return None
+    return error("预计完工成本数据库结构尚未就绪，请联系管理员完成已批准的数据库升级。", 503,
+                 code="forecast_storage_unavailable")
+
+
+@business_view("GET")
+def system(request, profile):
+    if profile.role != ADMIN_ROLE:
+        return error("只有系统管理员可以查看系统配置和操作日志。", 403)
+    users = get_user_model().objects.select_related("erp_profile").order_by("username")
+    logs = ActionLog.objects.select_related("actor").order_by("-pk")
+    action = request.GET.get("action", "")[:40]
+    target = request.GET.get("target", "")[:80]
+    before = request.GET.get("before", "")
+    if action:
+        logs = logs.filter(action=action)
+    if target:
+        logs = logs.filter(target__icontains=target)
+    if before:
+        if not before.isascii() or not before.isdigit() or len(before) > 18:
+            return error("日志页码无效。", 422)
+        logs = logs.filter(pk__lt=int(before))
+    page = list(logs[:101])
+    return JsonResponse({
+        "users": [{"id": user.pk, "username": user.get_username(), "name": user.first_name or user.get_username(),
+                   "active": user.is_active, "staff": user.is_staff, "superuser": user.is_superuser,
+                   "role": user.erp_profile.role if hasattr(user, "erp_profile") else "",
+                   "company": user.erp_profile.company.name if hasattr(user, "erp_profile") and user.erp_profile.company_id else ""}
+                  for user in users],
+        "logs": [{"id": item.pk, "actor": item.actor.first_name or item.actor.get_username(),
+                  "action": item.action, "target": item.target, "details": item.details,
+                  "createdAt": item.created_at} for item in page[:100]],
+        "nextLogPage": page[99].pk if len(page) > 100 else None,
+        "reports": [{"id": kind, "name": definition[0], "roles": sorted(definition[1])}
+                    for kind, definition in REPORTS.items()],
+        "roles": [{"id": role, "name": label} for role, label in Role.choices],
+        "menus": [{"id": key, "name": label, "roles": [role for role, keys in ROLE_MENUS.items() if key in keys]}
+                  for key, label in (("home", "工作台"), ("organization", "组织管理"), ("projects", "项目管理"),
+                    ("budgets", "预算管理"), ("timesheets", "工时与费用"), ("costs", "财务核算"),
+                    ("reports", "财务报表"), ("system", "系统管理"), ("monthly", "月度项目工作"))],
+        "operations": [{"id": action, "roles": [*roles, ADMIN_ROLE]} for action, roles in OPERATIONS.items()],
+        "approval": {"projectLine": "项目负责人按发生日有效项目分派审批",
+                     "delegateLine": "有效期内的代理人可承担项目线审批",
+                     "delegateEnabled": project_delegate_review_enabled(),
+                     "departmentLine": "发生日主部门的授权部门负责人独立审批",
+                     "selfReviewForbidden": True, "bothLinesRequired": True},
+        "parameters": list(SystemParameter.objects.values("key", "label", "value", "updated_at")),
+        "budgetWarningPercent": budget_warning_percent(),
+        "monthlyMarginPercent": rule.value if (rule := monthly.margin_rule()) else None,
+        "dictionary": {"stages": list(forms.STAGES), "projectStages": list(
+            ProjectStage.objects.values("id", "name", "company_id", "project_id", "active")),
+            "expenseCategories": list(ExpenseCategory.objects.values(
+                "id", "company_id", "code", "name", "active"))},
+        "storage": {"database": "MySQL" if settings.DATABASES["default"]["ENGINE"].endswith("mysql") else "SQLite",
+                    "timezone": settings.TIME_ZONE, "language": settings.LANGUAGE_CODE},
+    })
+
+
+def event(user, action, target, details=None):
+    ActionLog.objects.create(actor=user, action=action, target=target, details=details or {})
+
+
+@business_view("GET")
+def history(request, profile, kind, source_id, version_id=None):
+    user = request.user
+    if kind not in {"entry", "project", "budget", "cost", "allocation", "allocation_rule", "final", "rate",
+                    "milestone", "monthly_plan", "final_draft"}:
+        return error("版本类型不存在。", 404)
+    admin = profile.role == ADMIN_ROLE
+    project_id = None
+    if kind == "rate":
+        if not visible_rates(user, profile).filter(pk=source_id).exists():
+            return error("没有该费率的查看权限。", 403)
+    elif kind in ("allocation", "allocation_rule"):
+        if profile.role not in (Role.FINANCE, ADMIN_ROLE):
+            return error("当前角色不能查看分摊批次。", 403)
+        rows = (Allocation.objects.all() if kind == "allocation" else AllocationRule.objects.all())
+        if not admin:
+            company = scope_company(profile)
+            company_field = "company_id" if kind == "allocation" else "department__company_id"
+            rows = rows.filter(**{company_field: company}) if company else rows.none()
+        if not rows.filter(pk=source_id).exists():
+            return error("没有该分摊记录的查看权限。", 403)
+    else:
+        allowed = {
+            "entry": ENTRY_ROLES,
+            "project": ENTRY_ROLES,
+            "budget": (Role.LEAD, Role.FINANCE),
+            "cost": (Role.LEAD, Role.FINANCE),
+            "final": (Role.LEAD, Role.FINANCE),
+            "milestone": (Role.LEAD, Role.FINANCE),
+            "monthly_plan": (Role.FINANCE,),
+            "final_draft": FINAL_DRAFT_ROLES,
+        }
+        if profile.role not in (*allowed[kind], ADMIN_ROLE):
+            return error("当前角色不能查看此类版本。", 403)
+        if kind == "entry":
+            entry_posted = entries_for(user, profile).filter(pk=source_id).values_list("posted", flat=True).first()
+            if entry_posted is None:
+                return error("没有该投入记录的查看权限。", 403)
+        else:
+            project_id = FinancialVersion.objects.filter(kind=kind, source_id=source_id).values_list(
+                "project_id", flat=True).first()
+            projects = projects_for(user, profile) if kind in ("project", "milestone") else financial_projects(user, profile)
+            if project_id is None or not projects.filter(pk=project_id).exists():
+                return error("没有该项目版本的查看权限。", 403)
+
+    versions = FinancialVersion.objects.filter(kind=kind, source_id=source_id).order_by("-number")
+    if version_id is not None:
+        versions = versions.filter(pk=version_id)
+    rows = list(versions.values("id", "number", "action", "actor", "payload", "created_at"))
+    can_view_rate = allows_rates(profile)
+    can_view_person_amount = allows_person_amounts(profile)
+    hide_hours = restricts_labor_hours(profile)
+    final_restricted = kind in ("final", "final_draft") and (
+        (profile.role == Role.LEAD and not can_view_person_amount) or restricted_labor_projects([project_id], profile)
+    )
+    for row in rows:
+        payload = row["payload"]
+        if not can_view_rate:
+            for key in ("rate", "rate_id", "rate_version", "rate_version_id"):
+                payload.pop(key, None)
+            if "basis" in payload:
+                for key in ("rate", "rate_id", "rate_reference", "rate_version_id"):
+                    payload["basis"].pop(key, None)
+        if not can_view_person_amount:
+            payload.pop("basis", None)
+            if kind == "cost" and (payload.get("kind") or payload.get("category")) != "allocated":
+                payload.pop("amount", None)
+                payload.pop("person_id", None)
+            if kind == "final":
+                for cost_row in payload.get("costs", []):
+                    cost_row.pop("amount", None)
+            own_entry = (payload.get("author") or {}).get("id") == user.pk
+            if kind == "entry" and not own_entry:
+                payload.pop("expense", None)
+        if final_restricted:
+            for key in ("amount", "difference"):
+                payload.pop(key, None)
+        if kind == "entry" and entry_posted and hide_hours:
+            for key in ("minutes", "imported_hours"):
+                payload.pop(key, None)
+        if kind == "cost" and hide_hours and payload.get("basis", {}).get("rule") == Allocation.HOURS:
+            payload.pop("basis")
+        if kind == "allocation" and (
+            (not can_view_person_amount and payload.get("rule", "").startswith("department_"))
+            or (hide_hours and payload.get("rule", "").startswith("hours_"))
+        ):
+            for key in ("inputs", "weights"):
+                payload.pop(key, None)
+            for beneficiary in payload.get("beneficiaries", []):
+                beneficiary.pop("weight", None)
+                beneficiary.pop("rounding_cent", None)
+        if kind == "project" and not financial_projects(user, profile).filter(pk=source_id).exists():
+            row["actor"] = None
+            row["payload"] = {key: payload[key] for key in ("id", "code", "name", "department", "phase",
+                              "ownership_confirmed", "description") if key in payload}
+    if not rows:
+        return error("没有可查看的历史版本。", 404)
+    return JsonResponse({"versions": rows})
+
+
+def valid_entry_dimensions(project, values):
+    catalog = project_catalog(project)
+    if values["stage"] not in catalog["stages"]:
+        return "请选择已配置的项目阶段。"
+    task_names = [item["name"] for item in catalog["tasks"] if item["stage__name"] == values["stage"]]
+    if task_names and values["task"] not in task_names:
+        return "请选择该阶段已配置的任务。"
+    if values["expense"]:
+        categories = catalog["expenseCategories"]
+        code = values["expense_category"]
+        matching = next((item["code"] for item in categories if code in (item["name"], item["code"])), None)
+        if categories and matching is None:
+            return "请选择本公司已配置的费用类别。"
+        values["expense_category"] = matching or "未分类"
+    else:
+        values["expense_category"] = ""
+    return None
+
+
+@business_view("POST")
+@serialize_sqlite_write
+@transaction.atomic
+def change(request, profile, action):
+    user = request.user
+    admin = profile.role == ADMIN_ROLE
+    data = parse(request)
+    if data is None:
+        return error("请输入有效的 JSON 数据。")
+    if action not in OPERATIONS:
+        return error("操作不存在。", 404)
+    if not admin and profile.role not in OPERATIONS[action]:
+        return error("当前角色没有操作权限。", 403)
+    if action == "allocate":
+        form = forms.AllocationForm(data)
+        if not form.is_valid():
+            return error("请检查填写内容。", 422, fields=dict(form.errors))
+        try:
+            with transaction.atomic():
+                return allocate(user, profile, form.cleaned_data)
+        except ValueError as exc:
+            return error(str(exc), 422)
+        except PermissionError as exc:
+            return error(str(exc), 403)
+        except IntegrityError:
+            return error("分摊单号已被使用。", 409)
+
+    project_id = data.get("project")
+    if type(project_id) is not int or project_id <= 0:
+        return error("请选择项目。")
+    if action in ("review", "revise", "coordinate", "confirm-entry", "post"):
+        project_allowed = entries_for(user, profile).filter(pk=data.get("id") if type(data.get("id")) is int else None,
+                                                           project_id=project_id).exists()
+        if action == "post" and not admin:
+            project_allowed = project_allowed and financial_projects(user, profile).filter(pk=project_id).exists()
+    else:
+        project_allowed = projects_for(user, profile).filter(pk=project_id).exists()
+    if not project_allowed:
+        return error("请选择项目。", 403)
+    project = lock_project(project_id)
+    if FinalAccount.objects.select_for_update().filter(project=project).exists():
+        return error("项目已决算并锁定，不能直接修改。", 409)
+    if project.archived and action in ("budget", "entry"):
+        return error("已归档项目不能新增预算和投入。", 409)
+
+    item = None
+    if action in ("edit-budget", "revise-budget", "freeze", "return-budget", "revise", "review", "coordinate", "confirm-entry", "post"):
+        pk = data.get("id")
+        if type(pk) is not int or pk <= 0:
+            return error("请选择记录。")
+        model = Budget if action in ("edit-budget", "revise-budget", "freeze", "return-budget") else Entry
+        item = model.objects.filter(pk=pk, project=project).first()
+        if item is None:
+            return error("记录不存在。", 404)
+
+    if action in ("edit-budget", "revise-budget", "freeze", "return-budget"):
+        has_lines = item.lines.exists()
+        if has_lines and action in ("edit-budget", "revise-budget"):
+            return error("请在月度项目工作中编辑或修订这份预算。", 409)
+        if has_lines:
+            _, draft, _ = monthly.budget_state(project)
+            author_version = latest("budget", item.pk)
+            if (draft != item or not author_version or author_version.action != "monthly_submitted"
+                    or type(data.get("version")) is not int or data["version"] != author_version.pk):
+                return error("只可审核当前已提交版本，请刷新月度项目工作。", 409)
+        elif action == "freeze" and project.budgets.filter(frozen=True, lines__isnull=False).exists():
+            return error("请在月度项目工作中提交和冻结完整的预算版本。", 409)
+
+    form_class = {"budget": forms.BudgetForm, "edit-budget": forms.BudgetForm,
+                  "revise-budget": forms.BudgetForm, "entry": forms.EntryForm, "revise": forms.EntryForm,
+                  "return-budget": forms.ResourceNoteForm, "review": forms.ReviewForm,
+                  "coordinate": forms.ResourceNoteForm, "post": forms.PostForm}.get(action)
+    values = {}
+    if form_class:
+        form = form_class(data)
+        if not form.is_valid():
+            return error("请检查填写内容。", 422, fields=dict(form.errors))
+        values = form.cleaned_data
+
+    if action == "budget":
+        if not project.ownership_confirmed or not project.company_id or not project.owner_department_id:
+            return error("请先确认项目公司和主责部门。", 409)
+        if not admin and ProjectAssignment.LEAD not in project_roles(user, project, timezone.localdate()):
+            return error("只有有效期内的项目负责人可编制本项目预算。", 403)
+        baseline = project.budgets.filter(frozen=True).order_by("-pk").first()
+        item = Budget.objects.create(project=project, adjusts=baseline, **values)
+    elif action == "revise-budget":
+        if not project.ownership_confirmed or not project.company_id or not project.owner_department_id:
+            return error("请先确认项目公司和主责部门。", 409)
+        if not admin and ProjectAssignment.LEAD not in project_roles(user, project, timezone.localdate()):
+            return error("只有有效期内的项目负责人可修订预算。", 403)
+        baseline = project.budgets.filter(frozen=True).order_by("-pk").first()
+        item = Budget.objects.create(project=project, adjusts=baseline, revises=item, **values)
+    elif action == "edit-budget":
+        if item.frozen or item.returned_reason or project.budgets.filter(frozen=True, pk__gt=item.pk).exists():
+            return error("只能编辑尚未处理的预算草稿。", 409)
+        if not admin and ProjectAssignment.LEAD not in project_roles(user, project, timezone.localdate()):
+            return error("只有有效期内的项目负责人可编辑预算。", 403)
+        original = FinancialVersion.objects.filter(kind="budget", source_id=item.pk,
+            action__in=("budget", "revision_draft")).order_by("-number").first()
+        if not admin and (not original or (original.actor or {}).get("id") != user.pk):
+            return error("只能编辑本人编制的预算草稿。", 403)
+        item.amount = values["amount"]
+        item.note = values["note"]
+        item.save(update_fields=("amount", "note"))
+    elif action in ("freeze", "return-budget"):
+        if item.frozen or item.returned_reason or project.budgets.filter(frozen=True, pk__gt=item.pk).exists():
+            return error("此版本已处理或已被更新的冻结版本替代。", 409)
+        author_version = FinancialVersion.objects.filter(kind="budget", source_id=item.pk,
+            action__in=("budget", "revision_draft", "updated")).order_by("-number").first()
+        if author_version and (author_version.actor or {}).get("id") == user.pk:
+            return error("预算编制人不能审核本人编制的版本。", 403)
+        if action == "freeze":
+            item.frozen = True
+            item.frozen_at = timezone.now()
+            baseline = project.budgets.filter(frozen=True).order_by("-pk").first()
+            item.adjusts = baseline
+            item.save(update_fields=("frozen", "frozen_at", "adjusts"))
+        else:
+            item.returned_reason = values["note"]
+            item.save(update_fields=("returned_reason",))
+    elif action in ("entry", "revise"):
+        if not project.ownership_confirmed or not project.company_id or not project.owner_department_id:
+            return error("请先确认项目公司和主责部门。", 409)
+        if item and ((not admin and item.author_id != user.pk) or item.posted or
+                     Review.RETURNED not in (item.project_review, item.resource_review)):
+            return error("只能修改本人被退回且未入账的记录。", 403)
+        author = item.author if item else user
+        if not admin and not project_roles(author, project, values["day"]) & {
+            ProjectAssignment.MEMBER, ProjectAssignment.LEAD,
+        }:
+            return error("只有发生日有效的项目负责人或已分派成员可填报。", 403)
+        dimension_error = valid_entry_dimensions(project, values)
+        if dimension_error:
+            return error(dimension_error, 422)
+        get_user_model().objects.select_for_update().get(pk=author.pk)
+        used = Entry.objects.filter(author=author, day=values["day"]).exclude(pk=item.pk if item else None)
+        used_minutes = sum(entry_minutes(minutes, imported) for minutes, imported in used.values_list("minutes", "imported_hours"))
+        if used_minutes + values["minutes"] > 1440:
+            return error("本人当天总工时不得超过 24 小时。", 422)
+        department = effective_department(author, values["day"])
+        if not department or department.company_id != project.company_id:
+            return error("发生日须有与项目同公司的有效主部门任职。", 422)
+        values.update(department_at_occurrence=department, department_snapshot=department.name,
+                      ownership_confirmed=True)
+        if item is None:
+            item = Entry.objects.create(project=project, author=user, **values)
+        else:
+            values.update(project_review=Review.PENDING, resource_review=Review.PENDING, imported_hours=None)
+            for key, value in values.items():
+                setattr(item, key, value)
+            item.save(update_fields=list(values))
+    elif action == "review":
+        _, prior = entry_review_logs([item]).get(f"entry:{item.pk}", ([], []))
+        lines = review_lines(item, user, profile, prior)
+        if not lines:
+            return error("须由未参与该审核的授权人员处理，填报人不能自审。", 403)
+        line = data.get("line") or lines[0]
+        if line not in lines:
+            return error("请选择可处理的审核线。", 422)
+        setattr(item, line, values["decision"])
+        item.save(update_fields=[line])
+        values["line"] = line
+    elif action == "confirm-entry":
+        if item.posted or item.ownership_confirmed:
+            return error("只能确认未入账的待确认投入。", 409)
+        get_user_model().objects.select_for_update().get(pk=item.author_id)
+        department = effective_department(item.author, item.day)
+        if not project.ownership_confirmed or not department or department.company_id != project.company_id:
+            return error("请先确认项目主责部门和员工发生日同公司的主部门任职。", 422)
+        item.department_at_occurrence = department
+        item.department_snapshot = department.name
+        item.ownership_confirmed = True
+        item.save(update_fields=("department_at_occurrence", "department_snapshot", "ownership_confirmed"))
+    elif action == "coordinate":
+        if item.author_id == user.pk or item.posted:
+            return error("只能协调其他人员尚未入账的投入。", 403)
+        if not admin and item.department_at_occurrence_id not in review_departments(profile):
+            return error("当前账号没有该人员发生日主部门的协调权限。", 403)
+        item.resource_note = values["note"]
+        item.save(update_fields=["resource_note"])
+    elif action == "post":
+        if item.posted or not approved(item) or not item.ownership_confirmed:
+            return error("仅双审通过且未入账的投入可以核算。", 409)
+        rate = None
+        has_time = bool(item.imported_hours or item.minutes)
+        if has_time:
+            get_user_model().objects.select_for_update().get(pk=item.author_id)
+            rates = applicable_staff_rates(item.author, item.day, project.company_id,
+                                          item.department_at_occurrence.company_id if item.department_at_occurrence_id else None)
+            if len(rates) > 1:
+                return error("发生日存在重叠费率，请先由有权限的人员核对。", 422)
+            rate = rates[0] if rates else None
+            if rate is None:
+                return error("请先维护该员工在发生日有效的小时费率。", 422)
+            if values["rate"] is not None:
+                if not allows_rates(profile):
+                    return error("当前角色无权核对费率数值。", 403)
+                if values["rate"] != rate.hourly_rate:
+                    return error("入账费率必须与发生日有效费率一致。", 422)
+        hours = entry_minutes(item.minutes, item.imported_hours) / 60
+        labor = money(rate.hourly_rate * hours) if rate else 0
+        if labor >= 10 ** 12:
+            return error("计算金额超出系统上限。", 422)
+        approved_version = latest("entry", item.pk)
+        item.posted = True
+        item.save(update_fields=["posted"])
+        posted_version = track_entry(item, action, user, rate=rate.hourly_rate if rate else None,
+                                     rate_id=rate.pk if rate else None,
+                                     approved_version_id=approved_version.pk if approved_version else None)
+        for kind, amount in (("labor", labor), ("expense", item.expense)):
+            if amount or kind == "labor" and has_time:
+                cost = Cost.objects.create(project=project, entry=item, kind=kind, amount=amount,
+                    person=item.author, department=item.department_at_occurrence, company_id=project.company_id,
+                    occurred_on=item.day,
+                    source_version=posted_version)
+                track_cost(cost, user, posted_version,
+                           rule="minutes_rate_v1" if kind == "labor" else "entry_expense_v1")
+    else:
+        frozen = Budget.objects.filter(project=project, frozen=True).order_by("-pk").first()
+        if (not project.ownership_confirmed or not frozen or project.entries.filter(posted=False).exists()
+                or pending_for(project)):
+            return error("需确认项目归属、冻结预算并处理全部待审投入和部门待分摊成本后才可决算。", 409)
+        draft = FinalAccountDraft.objects.select_for_update().filter(project=project).select_related("budget").first()
+        current_cost = project.costs.aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
+        if draft is None:
+            return error("请先保存项目决算预填写，再进行最终确认。", 409)
+        if draft.budget_id != frozen.pk or draft.amount != current_cost:
+            return error("成本或冻结预算已变化，请重新保存决算预填写。", 409)
+        item = FinalAccount.objects.create(project=project, budget=frozen, amount=draft.amount, locked=True)
+        budget_version = latest("budget", frozen.pk)
+        costs = list(project.costs.order_by("pk").values("id", "kind", "amount"))
+        refs = latest_refs("cost", [row["id"] for row in costs])
+        for cost in costs:
+            cost["version_id"] = refs.get(cost["id"])
+        record("final", item, action, user, {
+            "project": project_data(project), "budget_id": frozen.pk,
+            "budget_version_id": budget_version.pk if budget_version else None, "budget_amount": frozen.amount,
+            "amount": item.amount, "difference": item.amount - frozen.amount, "confirmed_at": item.confirmed_at,
+            "draft_id": draft.pk, "draft_note": draft.note, "costs": costs,
+            "rule": "posted_costs_at_confirmation_v1", "locked": item.locked,
+        }, project.pk)
+
+    if action in ("budget", "freeze", "return-budget", "revise-budget", "edit-budget"):
+        version_action = {"revise-budget": "revision_draft", "edit-budget": "updated"}.get(action, action)
+        track_budget(item, version_action, user)
+    elif action in ("entry", "revise", "review", "coordinate", "confirm-entry"):
+        track_entry(item, action, user, review=values if action == "review" else None)
+
+    details = values if action in ("review", "coordinate", "return-budget") else (
+        {"rate_id": rate.pk} if action == "post" and rate else {}
+    )
+    entry_actions = ("review", "revise", "post", "coordinate", "confirm-entry")
+    target = f"entry:{item.pk}" if action in entry_actions else f"{action}:{item.pk}"
+    event(user, action, target, details)
+    return JsonResponse({"id": item.pk})

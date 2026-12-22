@@ -1,0 +1,14 @@
+{
+  "checks": [
+    "role landing task, monthly navigation and direct project link",
+    "budget and project monthly entries",
+    "narrow page has no outer horizontal overflow",
+    "finance sees frozen baseline and has no duplicate freeze control",
+    "management alert projection shows budget margin and threshold only",
+    "management is denied the original costs ledger page"
+  ],
+  "screenshots": [
+    "lead-monthly-narrow.png",
+    "management-alert.png"
+  ]
+}

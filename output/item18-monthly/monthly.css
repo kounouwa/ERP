@@ -1,0 +1,42 @@
+/* Monthly project work uses the shared workspace and table styles. */
+.monthly-workbench { display: grid; gap: 16px; min-width: 0; }
+.monthly-title h1 { margin: 0 0 6px; font-size: clamp(1.4rem, 3vw, 1.9rem); }
+.monthly-title p, .monthly-project dl, .monthly-queue .section-heading p, .monthly-panel .section-heading p { margin: 0; }
+.monthly-project, .monthly-selectors { padding: 16px 20px; display: flex; gap: 16px 24px; flex-wrap: wrap; }
+.monthly-project { align-items: center; justify-content: space-between; }
+.monthly-project h2 { margin: 4px 0 0; font-size: 1.3rem; }
+.monthly-project dl { display: flex; flex-wrap: wrap; gap: 10px 24px; }
+.monthly-project dt { font-size: .85rem; color: #526579; }
+.monthly-project dd { margin: 4px 0 0; font-weight: 600; }
+.monthly-selectors label, .monthly-note, .monthly-form-footer label { display: grid; gap: 6px; font-weight: 600; }
+.monthly-selectors label:first-child { flex: 1 1 260px; }
+.monthly-selectors label { min-width: 0; }
+.monthly-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+.monthly-tabs a { display: inline-flex; padding: 8px 12px; border-radius: 6px; color: #165682; font-weight: 600; }
+.monthly-tabs a[aria-current=page] { background: #dbeaf6; color: #123f61; }
+.monthly-steps { display: flex; gap: 8px 30px; flex-wrap: wrap; padding: 10px 12px 10px 35px; background: #eff5fa; border-radius: 7px; }
+.monthly-workbench .table-scroll { max-width: 100%; }
+.monthly-grid { min-width: 820px; }
+.monthly-grid th[scope=row] { white-space: nowrap; }
+.monthly-grid input { width: 100%; min-width: 92px; }
+.monthly-comparison { min-width: 540px; }
+.monthly-comparison :is(th, td):not(:first-child) { text-align: right; white-space: nowrap; }
+.monthly-totals, .monthly-form-footer, .monthly-actions, .monthly-source-links { display: flex; gap: 10px 20px; flex-wrap: wrap; align-items: end; margin-block: 12px; }
+.monthly-totals { padding: 12px; border-radius: 6px; color: #173f61; background: #eff5fa; }
+.monthly-note { margin: 12px 0; }
+.monthly-note textarea { width: 100%; resize: vertical; }
+.monthly-panel .notice { margin-block: 12px; }
+.monthly-history, .monthly-queue ul { padding: 0; margin: 0; list-style: none; }
+.monthly-history li, .monthly-queue li { padding: 10px 0; border-top: 1px solid #dbe4ed; }
+.monthly-history li span, .monthly-queue li span { display: block; font-size: .9rem; color: #526579; }
+.monthly-history p, .monthly-queue li p { margin: 4px 0; }
+.monthly-source-links a, .monthly-queue li a, .monthly-panel p a { display: inline-flex; align-items: center; gap: 4px; }
+.monthly-queue .section-heading h2 { display: flex; gap: 7px; align-items: center; }
+.monthly-queue li { display: grid; grid-template-columns: minmax(180px, 1fr) 1fr auto; align-items: center; gap: 8px 14px; }
+.monthly-success { padding: 10px 14px; margin: 0; color: #20533c; background: #e7f3eb; border-radius: 6px; }
+@media (max-width: 600px) {
+  .monthly-project, .monthly-selectors { padding: 12px; }
+  .monthly-queue li { grid-template-columns: minmax(0, 1fr) auto; }
+  .monthly-queue li div { grid-column: 1 / -1; }
+  .monthly-steps { display: grid; }
+}

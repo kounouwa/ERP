@@ -39,3 +39,7 @@ dist/
 /.playwright-cli/
 /output/playwright/
 /output/wderp-eac-frontend-build/
+
+# Item 18 integration scratch/cache and local-only secret config
+/output/item18-integration/candidate.local.json
+/output/item18-integration/vite-cache/

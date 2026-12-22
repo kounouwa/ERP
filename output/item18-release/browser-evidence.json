@@ -1,0 +1,190 @@
+{
+  "browser": "Microsoft Edge (Chromium)",
+  "origin": "http://127.0.0.1:5173",
+  "backend": "http://127.0.0.1:8010",
+  "checks": [
+    {
+      "index": 1,
+      "target": "home-monthly",
+      "viewport": [
+        1440,
+        960
+      ],
+      "title": "项目负责人的月度待办",
+      "targetAndPopoverDisjoint": true
+    },
+    {
+      "index": 2,
+      "target": "monthly-month",
+      "viewport": [
+        1440,
+        960
+      ],
+      "title": "选择工作月份",
+      "targetAndPopoverDisjoint": true
+    },
+    {
+      "index": 1,
+      "target": "home-monthly",
+      "viewport": [
+        1440,
+        960
+      ],
+      "title": "项目负责人的月度待办",
+      "targetAndPopoverDisjoint": true
+    },
+    {
+      "index": 2,
+      "target": "monthly-month",
+      "viewport": [
+        1440,
+        960
+      ],
+      "title": "选择工作月份",
+      "targetAndPopoverDisjoint": true
+    },
+    {
+      "index": 3,
+      "target": "monthly-refresh",
+      "viewport": [
+        1440,
+        960
+      ],
+      "title": "跟进月度工作",
+      "targetAndPopoverDisjoint": true
+    },
+    {
+      "index": 4,
+      "target": "home-tab",
+      "viewport": [
+        1440,
+        960
+      ],
+      "title": "回到首页继续",
+      "targetAndPopoverDisjoint": true
+    },
+    {
+      "persisted": "completed",
+      "survivesRefreshAndClearedStorage": true
+    },
+    {
+      "index": 2,
+      "target": "monthly-month",
+      "viewport": [
+        1440,
+        960
+      ],
+      "title": "选择工作月份",
+      "targetAndPopoverDisjoint": true
+    },
+    {
+      "directBackendAuthenticated": true,
+      "previous": true,
+      "clickedHighlightedControl": true,
+      "keyboardReopenAndEscape": true
+    },
+    {
+      "index": 1,
+      "target": "home-monthly",
+      "viewport": [
+        390,
+        844
+      ],
+      "title": "项目负责人的月度待办",
+      "targetAndPopoverDisjoint": true
+    },
+    {
+      "index": 2,
+      "target": "monthly-month",
+      "viewport": [
+        390,
+        844
+      ],
+      "title": "选择工作月份",
+      "targetAndPopoverDisjoint": true
+    },
+    {
+      "persisted": "skipped",
+      "survivesRefreshAndClearedStorage": true
+    },
+    {
+      "index": 1,
+      "target": "home-monthly",
+      "viewport": [
+        1440,
+        960
+      ],
+      "title": "财务的月度审核待办",
+      "targetAndPopoverDisjoint": true
+    },
+    {
+      "index": 2,
+      "target": "monthly-month",
+      "viewport": [
+        1440,
+        960
+      ],
+      "title": "选择工作月份",
+      "targetAndPopoverDisjoint": true
+    },
+    {
+      "index": 3,
+      "target": "monthly-refresh",
+      "viewport": [
+        1440,
+        960
+      ],
+      "title": "跟进月度工作",
+      "targetAndPopoverDisjoint": true
+    },
+    {
+      "financeTasksAllowed": true,
+      "financeLeadActionAbsent": true,
+      "financeAdminRejected": true
+    },
+    {
+      "index": 1,
+      "target": "home-monthly",
+      "viewport": [
+        390,
+        844
+      ],
+      "title": "总经理的毛利异常待办",
+      "targetAndPopoverDisjoint": true
+    },
+    {
+      "index": 2,
+      "target": "monthly-month",
+      "viewport": [
+        390,
+        844
+      ],
+      "title": "选择工作月份",
+      "targetAndPopoverDisjoint": true
+    },
+    {
+      "index": 3,
+      "target": "monthly-refresh",
+      "viewport": [
+        390,
+        844
+      ],
+      "title": "跟进月度工作",
+      "targetAndPopoverDisjoint": true
+    },
+    {
+      "managementCosts403": true,
+      "managementAdminRejected": true,
+      "managementDeniedUI": true
+    }
+  ],
+  "screenshots": [
+    "lead-desktop-home.png",
+    "lead-desktop-workbench.png",
+    "lead-narrow-home.png",
+    "lead-narrow-workbench.png",
+    "finance-desktop-home.png",
+    "management-narrow-workbench.png"
+  ],
+  "version": "159.0.4402.72"
+}

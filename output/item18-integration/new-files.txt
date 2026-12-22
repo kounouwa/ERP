@@ -1,0 +1,8 @@
+frontend/monthly/index.html
+frontend/src/monthly.css
+frontend/src/pages/MonthlyTasks.vue
+frontend/src/pages/MonthlyWorkbench.vue
+operations/migrations/0018_monthly_workbench.py
+operations/monthly.py
+operations/monthly_views.py
+operations/test_monthly.py

@@ -1,0 +1,401 @@
+<script setup>
+import { Bell, Building2, ChevronDown, CircleHelp, House, LayoutDashboard, LogOut, Menu, ShieldCheck, UserRound, X } from '@lucide/vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef } from 'vue'
+import { api } from './erp-api'
+import { homeLabel } from './data'
+import { accountScope, restoreTabs, storeTabs, workspaceRoute } from './navigation'
+import RoleLogin from './RoleLogin.vue'
+import WorkspaceNav from './WorkspaceNav.vue'
+import Contact from './pages/Contact.vue'
+import RoleLedger from './pages/RoleLedger.vue'
+import MonthlyWorkbench from './pages/MonthlyWorkbench.vue'
+
+const account = shallowRef(null)
+const roles = ref([])
+const authError = ref('')
+const pending = ref(true)
+const signingOut = ref(false)
+const route = shallowRef(workspaceRoute(window.location.href, null))
+const tabs = ref([])
+const visited = ref(new Set())
+const views = new Map()
+const refresh = ref(0)
+const main = ref(null)
+const drawer = ref(null)
+const drawerOpen = ref(false)
+const userMenu = ref(null)
+const tabBar = ref(null)
+const companyName = ref('')
+const home = { id: 'home', page: 'home', label: homeLabel, href: '/', search: '', hash: '' }
+const adminUrl = import.meta.env.VITE_ERP_ADMIN_URL || 'http://127.0.0.1:8010/admin/'
+const sessionSignal = 'erp-session-change'
+const mobile = window.matchMedia('(max-width: 760px)')
+const scope = computed(() => accountScope(account.value))
+const company = computed(() => companyName.value || (account.value?.company ? '公司 #' + account.value.company :
+  account.value?.superuser ? '全部公司' : ''))
+const showReviews = computed(() => ['lead', 'resource', 'admin'].includes(account.value?.role) && account.value.menus.includes('timesheets'))
+const workspaceTabs = computed(() => [home, ...tabs.value])
+const mountedTabs = computed(() => workspaceTabs.value.filter(tab => visited.value.has(tab.id)))
+
+let sessionRequest
+let sessionRevision = 0
+let focusPage = false
+let focusTab = false
+
+function revealActiveTab() {
+  if (tabBar.value?.scrollWidth > tabBar.value?.clientWidth) {
+    tabBar.value.querySelector('[aria-current="page"]')?.parentElement.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }
+}
+
+function recordLocation() {
+  const next = workspaceRoute(window.location.href, account.value)
+  if (!next) return
+  const previous = route.value
+  route.value = next
+  if (account.value && next.allowed) {
+    if (next.id !== 'home') {
+      const index = tabs.value.findIndex(tab => tab.id === next.id)
+      if (index < 0) tabs.value.push(next)
+      else if (tabs.value[index].href !== next.href || tabs.value[index].label !== next.label) tabs.value[index] = next
+    }
+    visited.value.add(next.id)
+    storeTabs(account.value, tabs.value)
+  }
+  document.title = next.label + ' | 伍德项目成本管理系统'
+  if (previous?.id !== next.id || previous?.hash !== next.hash || focusPage || focusTab) {
+    const shouldFocus = focusPage
+    const shouldFocusTab = focusTab
+    focusPage = false
+    focusTab = false
+    if (!next.hash) window.scrollTo(0, 0)
+    nextTick(() => {
+      if (shouldFocus) main.value?.focus({ preventScroll: true })
+      if (shouldFocusTab) tabBar.value?.querySelector('[aria-current="page"]')?.focus({ preventScroll: true })
+      revealActiveTab()
+    })
+  }
+}
+
+async function resolveCompany(user, expectedScope) {
+  if (!user?.company) return
+  try {
+    let name
+    if (user.menus.includes('projects')) {
+      const ledger = await api('ledger/?page=projects')
+      name = ledger.projects?.find(row => row.companyId === user.company)?.company
+    } else if (user.reports.includes('company')) {
+      const report = await api('reports/company/')
+      name = report.filtersAvailable?.companies?.find(([id]) => id === user.company)?.[1]
+    }
+    if (!name && user.menus.includes('organization') && scope.value === expectedScope) {
+      const org = await api('organization/')
+      name = org.companies?.find(row => row.id === user.company)?.name
+    }
+    if (scope.value === expectedScope && name) companyName.value = name
+  } catch {
+    // The company identifier from the session is available on every page.
+  }
+}
+
+function applyAccount(next) {
+  const changed = scope.value !== accountScope(next)
+  if (changed) {
+    dismissDrawer()
+    if (userMenu.value) userMenu.value.open = false
+    const sameRole = next && account.value?.username === next.username && account.value.role === next.role && account.value.company === next.company
+    tabs.value = sameRole ? tabs.value.filter(tab => {
+      const updated = workspaceRoute(tab.href, next)
+      return updated?.allowed && updated.id === tab.id
+    }) : next ? restoreTabs(next) : []
+    visited.value = new Set()
+    views.clear()
+    companyName.value = ''
+  }
+  account.value = next
+  if (!next) storeTabs(null, [])
+  if (changed) void resolveCompany(next, scope.value)
+  recordLocation()
+  return changed
+}
+
+function verifySession(reloadPage = false) {
+  if (signingOut.value) return
+  if (sessionRequest) return sessionRequest
+  const revision = sessionRevision
+  const request = api('session/').then(result => {
+    if (revision !== sessionRevision) return
+    authError.value = ''
+    roles.value = result.roles
+    const changed = applyAccount(result.account)
+    if (reloadPage && !changed) refresh.value++
+  }).catch(() => {
+    if (revision === sessionRevision) authError.value = '人员登录服务暂不可用。'
+  }).finally(() => {
+    if (revision === sessionRevision) pending.value = false
+    if (sessionRequest === request) sessionRequest = null
+  })
+  sessionRequest = request
+  return request
+}
+
+function announceSessionChange() {
+  try {
+    localStorage.setItem(sessionSignal, Date.now() + '-' + Math.random())
+  } catch {
+    // A later focus or navigation still checks the current session.
+  }
+}
+
+function signIn(user) {
+  sessionRevision++
+  sessionRequest = null
+  authError.value = ''
+  applyAccount(user)
+  announceSessionChange()
+}
+
+function pageIsDirty(id) {
+  return views.get(id)?.hasUnsavedChanges?.() || (!account.value && id === 'contact' && publicContact.value?.hasUnsavedChanges())
+}
+
+const publicContact = ref(null)
+const workspaceIsDirty = () => [...views.values()].some(view => view.hasUnsavedChanges?.()) || publicContact.value?.hasUnsavedChanges()
+
+async function signOut() {
+  if (signingOut.value || (workspaceIsDirty() && !window.confirm('退出登录会丢弃未保存的内容。确认退出？'))) return
+  signingOut.value = true
+  sessionRevision++
+  sessionRequest = null
+  try {
+    await api('logout/', {})
+    history.replaceState(null, '', '/')
+    applyAccount(null)
+    authError.value = ''
+    announceSessionChange()
+  } catch (error) {
+    authError.value = error.message
+  } finally {
+    signingOut.value = false
+  }
+}
+
+function dismissDrawer() {
+  drawer.value?.close()
+  drawerOpen.value = false
+}
+
+function openDrawer() {
+  drawer.value?.showModal()
+  drawerOpen.value = true
+}
+
+function moveTo(href, { remember = false, focus = false, replace = false } = {}) {
+  const next = workspaceRoute(href, account.value)
+  if (!next) return
+  const target = remember ? tabs.value.find(tab => tab.id === next.id)?.href || next.href : next.href
+  if (!account.value && route.value?.id === 'contact' && target !== route.value.href && pageIsDirty('contact') &&
+      !window.confirm('离开联系表单会丢弃未提交的内容。确认离开？')) return
+  focusPage = focus
+  dismissDrawer()
+  if (userMenu.value) userMenu.value.open = false
+  if (target !== window.location.pathname + window.location.search + window.location.hash) {
+    if (replace) history.replaceState(null, '', target)
+    else history.pushState(null, '', target)
+  }
+  if (account.value) void verifySession()
+  else recordLocation()
+}
+
+function followLink(event) {
+  if (userMenu.value?.open && !userMenu.value.contains(event.target)) userMenu.value.open = false
+  if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+  const link = event.target.closest('a[href]')
+  if (!link || link.target || link.getAttribute('href').startsWith('#') || link.hasAttribute('download') || !workspaceRoute(link.href, account.value)) return
+  event.preventDefault()
+  moveTo(link.href, { remember: link.hasAttribute('data-remember-tab'), focus: Boolean(link.closest('[data-workspace-nav]')) })
+}
+
+function replaceQuery(id, changes) {
+  if (route.value?.id !== id || window.location.href !== new URL(route.value.href, window.location.origin).href) return
+  const url = new URL(window.location.href)
+  for (const [key, value] of Object.entries(changes)) {
+    if (value) url.searchParams.set(key, value)
+    else url.searchParams.delete(key)
+  }
+  if (url.href !== window.location.href) {
+    history.replaceState(null, '', url)
+    recordLocation()
+  }
+}
+
+function closeTab(tab) {
+  if (!tab) return
+  if (pageIsDirty(tab.id) && !window.confirm('关闭页签会丢弃未保存的内容。确认关闭？')) return
+  const index = tabs.value.findIndex(item => item.id === tab.id)
+  if (index < 0) return
+  const neighbor = tabs.value[index - 1] || home
+  tabs.value.splice(index, 1)
+  visited.value.delete(tab.id)
+  storeTabs(account.value, tabs.value)
+  if (route.value?.id === tab.id) {
+    focusTab = true
+    moveTo(neighbor.href, { replace: true })
+  } else {
+    nextTick(() => tabBar.value?.querySelector('[aria-current="page"]')?.focus())
+  }
+}
+
+function tabKeys(event) {
+  const focused = event.target.closest('a')
+  if (!focused) return
+  const links = [...tabBar.value.querySelectorAll('a')]
+  const index = links.indexOf(focused)
+  const order = { ArrowLeft: (index + links.length - 1) % links.length, ArrowRight: (index + 1) % links.length,
+    Home: 0, End: links.length - 1 }
+  if (event.key in order) {
+    event.preventDefault()
+    links[order[event.key]].focus()
+  } else if (event.key === 'Delete' && index > 0) {
+    event.preventDefault()
+    closeTab(tabs.value[index - 1])
+  }
+}
+
+function bindView(id, view) {
+  if (view) views.set(id, view)
+  else views.delete(id)
+}
+
+function onPopState() {
+  if (account.value) void verifySession()
+  else recordLocation()
+}
+
+function onFocus() {
+  if (document.visibilityState === 'visible') void verifySession(true)
+}
+
+function onPageShow(event) {
+  if (event.persisted) onFocus()
+}
+
+function onStorage(event) {
+  if (event.key !== sessionSignal) return
+  sessionRevision++
+  sessionRequest = null
+  void verifySession(true)
+}
+
+function onAccessFailure() {
+  if (account.value) void verifySession()
+}
+
+function onResize(event) {
+  if (!event.matches) dismissDrawer()
+  nextTick(revealActiveTab)
+}
+
+function onBeforeUnload(event) {
+  if (!workspaceIsDirty()) return
+  event.preventDefault()
+  event.returnValue = true
+}
+
+onMounted(() => {
+  void verifySession()
+  window.addEventListener('popstate', onPopState)
+  window.addEventListener('focus', onFocus)
+  window.addEventListener('pageshow', onPageShow)
+  window.addEventListener('storage', onStorage)
+  window.addEventListener('beforeunload', onBeforeUnload)
+  window.addEventListener('erp-access-changed', onAccessFailure)
+  mobile.addEventListener('change', onResize)
+})
+
+onUnmounted(() => {
+  sessionRevision++
+  window.removeEventListener('popstate', onPopState)
+  window.removeEventListener('focus', onFocus)
+  window.removeEventListener('pageshow', onPageShow)
+  window.removeEventListener('storage', onStorage)
+  window.removeEventListener('beforeunload', onBeforeUnload)
+  window.removeEventListener('erp-access-changed', onAccessFailure)
+  mobile.removeEventListener('change', onResize)
+})
+</script>
+
+<template>
+  <div class="erp-app" @click="followLink">
+    <a href="#workspace" class="skip-link" @click.prevent="main?.focus()">跳到工作区</a>
+    <header class="topbar">
+      <div class="identity">
+        <button v-if="account" class="icon-button mobile-menu" type="button" aria-label="打开导航"
+          aria-controls="mobile-navigation" :aria-expanded="drawerOpen" @click="openDrawer"><Menu :size="22" /></button>
+        <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"><LayoutDashboard :size="20" /></span><span>伍德项目成本管理系统</span></a>
+        <span v-if="company" class="topbar-company" :title="company"><Building2 :size="16" /><span>{{ company }}</span></span>
+        <div class="header-tools">
+          <a v-if="showReviews" class="icon-button header-optional" href="/timesheets/?queue=review" aria-label="审批待办" title="审批待办"><Bell :size="18" /></a>
+          <a v-if="account" class="icon-button header-optional" href="/contact/" title="联系支持" aria-label="联系支持"><CircleHelp :size="18" /></a>
+          <details v-if="account" ref="userMenu" class="user-menu" @keydown.esc.stop="userMenu.open = false; userMenu.querySelector('summary').focus()">
+            <summary :title="account.name + ' · ' + account.roleLabel"><span class="avatar"><UserRound :size="16" /></span>
+              <span class="user-name">{{ account.name }}</span><ChevronDown class="user-chevron" :size="14" /></summary>
+            <div class="user-options">
+              <div class="user-details"><strong>{{ account.name }}</strong><span>{{ account.roleLabel }}</span><span v-if="company">{{ company }}</span></div>
+              <a href="/guide/">使用教程</a>
+              <a v-if="showReviews" href="/timesheets/?queue=review"><Bell :size="16" />审批待办</a>
+              <a v-if="account.superuser" :href="adminUrl"><ShieldCheck :size="16" />管理后台</a>
+              <a href="/contact/"><CircleHelp :size="16" />联系支持</a>
+              <button type="button" :disabled="signingOut" @click="signOut"><LogOut :size="16" />退出登录</button>
+            </div>
+          </details>
+          <button v-if="account" class="header-signout" type="button" :disabled="signingOut" @click="signOut"><LogOut :size="16" />退出登录</button>
+        </div>
+      </div>
+    </header>
+
+    <div v-if="account" class="workbench">
+      <aside class="sidebar"><WorkspaceNav :account="account" :route="route" id-prefix="sidebar" /></aside>
+      <dialog id="mobile-navigation" ref="drawer" class="navigation-drawer" aria-labelledby="drawer-title" @close="drawerOpen = false"
+        @cancel.prevent="dismissDrawer" @click.self="dismissDrawer">
+        <div class="drawer-body">
+          <div class="drawer-heading"><strong id="drawer-title">主导航</strong><button class="icon-button" type="button" aria-label="关闭导航" autofocus @click="dismissDrawer"><X :size="21" /></button></div>
+          <WorkspaceNav :account="account" :route="route" id-prefix="drawer" />
+        </div>
+      </dialog>
+      <div class="work-area">
+        <nav class="tabbar" aria-label="工作页签"><ul ref="tabBar" class="workspace-tabs" @keydown="tabKeys">
+          <li v-for="tab in workspaceTabs" :key="tab.id" :class="{ 'current-tab': tab.id === route?.id && route.allowed }">
+            <a :href="tab.href" :aria-current="tab.id === route?.id && route.allowed ? 'page' : undefined">
+              <House v-if="tab.id === 'home'" :size="15" />{{ tab.label }}
+            </a>
+            <button v-if="tab.id !== 'home'" type="button" class="tab-close" :aria-label="'关闭' + tab.label + '页签'"
+              :title="'关闭' + tab.label + '页签'" @click="closeTab(tab)"><X :size="14" /></button>
+          </li>
+        </ul></nav>
+
+        <main id="workspace" ref="main" class="workspace" tabindex="-1">
+          <div v-if="authError" class="notice role-error" role="alert">{{ authError }} <button class="text-button" @click="verifySession(true)">重试</button></div>
+          <div v-if="!route?.allowed" class="surface workspace-denied">
+            <h1>当前角色无此页面权限</h1><a class="button primary" href="/">返回{{ homeLabel }}</a>
+          </div>
+          <div v-for="tab in mountedTabs" v-show="route?.allowed && route.id === tab.id" :key="scope + tab.id" class="workspace-view">
+            <Contact v-if="tab.page === 'contact'" :ref="view => bindView(tab.id, view)" />
+            <MonthlyWorkbench v-else-if="tab.page === 'monthly'" :ref="view => bindView(tab.id, view)"
+              :route="tab" :account="account" :active="route?.allowed && route.id === tab.id" :refresh="refresh" />
+            <RoleLedger v-else :ref="view => bindView(tab.id, view)" :route="tab.id === 'home' && route?.id === 'home' ? route : tab" :account="account" :admin-url="adminUrl"
+              :active="route?.allowed && route.id === tab.id" :refresh="refresh"
+              @navigate="moveTo($event, { remember: true })" @replace-query="replaceQuery(tab.id, $event)" />
+          </div>
+        </main>
+      </div>
+    </div>
+
+    <main v-else id="workspace" ref="main" class="workspace public-workspace" :class="{ 'login-workspace': route?.page !== 'contact' }" tabindex="-1">
+      <Contact v-if="route?.page === 'contact'" ref="publicContact" />
+      <p v-else-if="pending" class="login-panel" role="status">正在检查登录状态…</p>
+      <div v-else-if="authError" class="login-panel"><p class="role-error" role="alert">{{ authError }}</p><button class="button" @click="verifySession()">重试</button></div>
+      <RoleLogin v-else :roles="roles" @signed-in="signIn" />
+    </main>
+  </div>
+</template>

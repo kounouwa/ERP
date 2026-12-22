@@ -1,0 +1,185 @@
+{
+  "version": "159.0.4402.72",
+  "evidence": [
+    {
+      "step": 2,
+      "total": 8,
+      "target": "monthly-month",
+      "viewport": [
+        390,
+        844
+      ],
+      "url": "/monthly/"
+    },
+    {
+      "step": 3,
+      "total": 8,
+      "target": "monthly-project",
+      "viewport": [
+        390,
+        844
+      ],
+      "url": "/monthly/"
+    },
+    {
+      "step": 4,
+      "total": 8,
+      "target": "monthly-budget-note",
+      "viewport": [
+        390,
+        844
+      ],
+      "url": "/monthly/"
+    },
+    {
+      "lead_saved_and_submitted": true
+    },
+    {
+      "step": 2,
+      "total": 9,
+      "target": "monthly-month",
+      "viewport": [
+        1440,
+        960
+      ],
+      "url": "/monthly/"
+    },
+    {
+      "step": 3,
+      "total": 9,
+      "target": "monthly-project",
+      "viewport": [
+        1440,
+        960
+      ],
+      "url": "/monthly/"
+    },
+    {
+      "step": 4,
+      "total": 9,
+      "target": "monthly-budget-freeze",
+      "viewport": [
+        1440,
+        960
+      ],
+      "url": "/monthly/"
+    },
+    {
+      "step": 5,
+      "total": 9,
+      "target": "entry-status",
+      "viewport": [
+        1440,
+        960
+      ],
+      "url": "/timesheets/"
+    },
+    {
+      "step": 6,
+      "total": 9,
+      "target": "cost-filter",
+      "viewport": [
+        1440,
+        960
+      ],
+      "url": "/costs/"
+    },
+    {
+      "step": 7,
+      "total": 9,
+      "target": "revenue-project",
+      "viewport": [
+        1440,
+        960
+      ],
+      "url": "/"
+    },
+    {
+      "step": 8,
+      "total": 9,
+      "target": "monthly-final-help",
+      "viewport": [
+        1440,
+        960
+      ],
+      "url": "/monthly/"
+    },
+    {
+      "step": 9,
+      "total": 9,
+      "target": "home-tab",
+      "viewport": [
+        1440,
+        960
+      ],
+      "url": "/"
+    },
+    {
+      "finance_completed_persisted": true
+    },
+    {
+      "revenue_project_method_contract_and_independent_amounts": true
+    },
+    {
+      "stage_tasks_and_free_input_and_category": true,
+      "lead_feedback": true
+    },
+    {
+      "step": 2,
+      "total": 6,
+      "target": "monthly-month",
+      "viewport": [
+        390,
+        844
+      ],
+      "url": "/monthly/"
+    },
+    {
+      "step": 3,
+      "total": 6,
+      "target": "monthly-project",
+      "viewport": [
+        390,
+        844
+      ],
+      "url": "/monthly/"
+    },
+    {
+      "step": 4,
+      "total": 6,
+      "target": "monthly-alert-note",
+      "viewport": [
+        390,
+        844
+      ],
+      "url": "/monthly/"
+    },
+    {
+      "step": 5,
+      "total": 6,
+      "target": "report-apply",
+      "viewport": [
+        390,
+        844
+      ],
+      "url": "/reports/"
+    },
+    {
+      "step": 6,
+      "total": 6,
+      "target": "home-tab",
+      "viewport": [
+        390,
+        844
+      ],
+      "url": "/"
+    },
+    {
+      "management_confirmed_and_cost_denied": true
+    },
+    {
+      "new_edit_archive_and_month_plan": true
+    }
+  ],
+  "errors": []
+}

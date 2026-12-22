@@ -1,0 +1,15 @@
+[
+  {
+    "financeReviewSpotlight": true,
+    "freezeOnlyOnSQLite": true
+  },
+  {
+    "djangoAdminLogin": true,
+    "isolatedBackend": "http://127.0.0.1:18418"
+  },
+  {
+    "leadFeedbackSpotlight": true,
+    "managementConfirmSpotlight": true,
+    "managementBudgetOnly": true
+  }
+]

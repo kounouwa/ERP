@@ -1,0 +1,285 @@
+{
+  "version": "159.0.4402.72",
+  "evidence": [
+    {
+      "step": 1,
+      "total": 8,
+      "target": "home-monthly",
+      "path": "/",
+      "viewport": [
+        1440,
+        960
+      ]
+    },
+    {
+      "step": 2,
+      "total": 8,
+      "target": "monthly-month",
+      "path": "/monthly/",
+      "viewport": [
+        1440,
+        960
+      ]
+    },
+    {
+      "step": 3,
+      "total": 8,
+      "target": "monthly-overview-help",
+      "path": "/monthly/",
+      "viewport": [
+        1440,
+        960
+      ]
+    },
+    {
+      "step": 4,
+      "total": 8,
+      "target": "monthly-overview-help",
+      "path": "/monthly/",
+      "viewport": [
+        1440,
+        960
+      ]
+    },
+    {
+      "step": 5,
+      "total": 8,
+      "target": "monthly-overview-help",
+      "path": "/monthly/",
+      "viewport": [
+        1440,
+        960
+      ]
+    },
+    {
+      "step": 6,
+      "total": 8,
+      "target": "monthly-overview-help",
+      "path": "/monthly/",
+      "viewport": [
+        1440,
+        960
+      ]
+    },
+    {
+      "step": 7,
+      "total": 8,
+      "target": "monthly-overview-help",
+      "path": "/monthly/",
+      "viewport": [
+        1440,
+        960
+      ]
+    },
+    {
+      "step": 8,
+      "total": 8,
+      "target": "home-tab",
+      "path": "/",
+      "viewport": [
+        1440,
+        960
+      ]
+    },
+    {
+      "step": 1,
+      "total": 8,
+      "target": "home-monthly",
+      "path": "/",
+      "viewport": [
+        1440,
+        960
+      ]
+    },
+    {
+      "step": 2,
+      "total": 8,
+      "target": "monthly-month",
+      "path": "/monthly/",
+      "viewport": [
+        1440,
+        960
+      ]
+    },
+    {
+      "step": 1,
+      "total": 8,
+      "target": "home-monthly",
+      "path": "/",
+      "viewport": [
+        1440,
+        960
+      ]
+    },
+    {
+      "lead_reopen_back_escape_and_refresh": true
+    },
+    {
+      "step": 1,
+      "total": 9,
+      "target": "home-monthly",
+      "path": "/",
+      "viewport": [
+        1440,
+        960
+      ]
+    },
+    {
+      "step": 2,
+      "total": 9,
+      "target": "monthly-month",
+      "path": "/monthly/",
+      "viewport": [
+        1440,
+        960
+      ]
+    },
+    {
+      "step": 3,
+      "total": 9,
+      "target": "monthly-overview-help",
+      "path": "/monthly/",
+      "viewport": [
+        1440,
+        960
+      ]
+    },
+    {
+      "step": 4,
+      "total": 9,
+      "target": "monthly-overview-help",
+      "path": "/monthly/",
+      "viewport": [
+        1440,
+        960
+      ]
+    },
+    {
+      "step": 5,
+      "total": 9,
+      "target": "entry-status",
+      "path": "/timesheets/",
+      "viewport": [
+        1440,
+        960
+      ]
+    },
+    {
+      "step": 5,
+      "total": 9,
+      "target": "entry-status",
+      "path": "/timesheets/",
+      "viewport": [
+        1440,
+        960
+      ]
+    },
+    {
+      "step": 6,
+      "total": 9,
+      "target": "cost-filter",
+      "path": "/costs/",
+      "viewport": [
+        1440,
+        960
+      ]
+    },
+    {
+      "step": 7,
+      "total": 9,
+      "target": "revenue-help",
+      "path": "/",
+      "viewport": [
+        1440,
+        960
+      ]
+    },
+    {
+      "step": 8,
+      "total": 9,
+      "target": "monthly-overview-help",
+      "path": "/monthly/",
+      "viewport": [
+        1440,
+        960
+      ]
+    },
+    {
+      "step": 9,
+      "total": 9,
+      "target": "home-tab",
+      "path": "/",
+      "viewport": [
+        1440,
+        960
+      ]
+    },
+    {
+      "finance_admin_denied": true
+    },
+    {
+      "step": 1,
+      "total": 6,
+      "target": "home-monthly",
+      "path": "/",
+      "viewport": [
+        390,
+        844
+      ]
+    },
+    {
+      "step": 2,
+      "total": 6,
+      "target": "monthly-month",
+      "path": "/monthly/",
+      "viewport": [
+        390,
+        844
+      ]
+    },
+    {
+      "step": 3,
+      "total": 6,
+      "target": "monthly-overview-help",
+      "path": "/monthly/",
+      "viewport": [
+        390,
+        844
+      ]
+    },
+    {
+      "step": 4,
+      "total": 6,
+      "target": "monthly-overview-help",
+      "path": "/monthly/",
+      "viewport": [
+        390,
+        844
+      ]
+    },
+    {
+      "step": 5,
+      "total": 6,
+      "target": "report-apply",
+      "path": "/reports/",
+      "viewport": [
+        390,
+        844
+      ]
+    },
+    {
+      "step": 6,
+      "total": 6,
+      "target": "operations-quarter",
+      "path": "/",
+      "viewport": [
+        390,
+        844
+      ]
+    },
+    {
+      "management_costs_denied": true
+    }
+  ],
+  "errors": []
+}

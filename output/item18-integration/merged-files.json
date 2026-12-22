@@ -1,0 +1,94 @@
+[
+  {
+    "file": "frontend/index.html",
+    "change": "modified"
+  },
+  {
+    "file": "frontend/src/RoleLogin.vue",
+    "change": "modified"
+  },
+  {
+    "file": "frontend/src/Shell.vue",
+    "change": "modified"
+  },
+  {
+    "file": "frontend/src/WorkspaceNav.vue",
+    "change": "modified"
+  },
+  {
+    "file": "frontend/src/boot.js",
+    "change": "modified"
+  },
+  {
+    "file": "frontend/src/data.js",
+    "change": "modified"
+  },
+  {
+    "file": "frontend/src/pages/Dashboard.vue",
+    "change": "modified"
+  },
+  {
+    "file": "frontend/src/pages/RevenuePanel.vue",
+    "change": "modified"
+  },
+  {
+    "file": "frontend/src/pages/RoleLedger.vue",
+    "change": "modified"
+  },
+  {
+    "file": "frontend/vite.config.js",
+    "change": "modified"
+  },
+  {
+    "file": "operations/models.py",
+    "change": "modified"
+  },
+  {
+    "file": "operations/organization.py",
+    "change": "modified"
+  },
+  {
+    "file": "operations/urls.py",
+    "change": "modified"
+  },
+  {
+    "file": "operations/versions.py",
+    "change": "modified"
+  },
+  {
+    "file": "operations/views.py",
+    "change": "modified"
+  },
+  {
+    "file": "frontend/monthly/index.html",
+    "change": "new"
+  },
+  {
+    "file": "frontend/src/monthly.css",
+    "change": "new"
+  },
+  {
+    "file": "frontend/src/pages/MonthlyTasks.vue",
+    "change": "new"
+  },
+  {
+    "file": "frontend/src/pages/MonthlyWorkbench.vue",
+    "change": "new"
+  },
+  {
+    "file": "operations/migrations/0018_monthly_workbench.py",
+    "change": "new"
+  },
+  {
+    "file": "operations/monthly.py",
+    "change": "new"
+  },
+  {
+    "file": "operations/monthly_views.py",
+    "change": "new"
+  },
+  {
+    "file": "operations/test_monthly.py",
+    "change": "new"
+  }
+]

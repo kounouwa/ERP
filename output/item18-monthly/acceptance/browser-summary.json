@@ -1,0 +1,100 @@
+{
+  "shots": [
+    {
+      "name": "budget-entry",
+      "width": 1440,
+      "height": 1000,
+      "scrollWidth": 1440
+    },
+    {
+      "name": "budget-entry",
+      "width": 390,
+      "height": 844,
+      "scrollWidth": 390
+    },
+    {
+      "name": "budget-submitted",
+      "width": 1440,
+      "height": 1000,
+      "scrollWidth": 1440
+    },
+    {
+      "name": "budget-submitted",
+      "width": 390,
+      "height": 844,
+      "scrollWidth": 390
+    },
+    {
+      "name": "budget-frozen",
+      "width": 1440,
+      "height": 1000,
+      "scrollWidth": 1440
+    },
+    {
+      "name": "budget-frozen",
+      "width": 390,
+      "height": 844,
+      "scrollWidth": 390
+    },
+    {
+      "name": "final-submitted",
+      "width": 1440,
+      "height": 1000,
+      "scrollWidth": 1440
+    },
+    {
+      "name": "final-submitted",
+      "width": 390,
+      "height": 844,
+      "scrollWidth": 390
+    },
+    {
+      "name": "final-confirmed",
+      "width": 1440,
+      "height": 1000,
+      "scrollWidth": 1440
+    },
+    {
+      "name": "final-confirmed",
+      "width": 390,
+      "height": 844,
+      "scrollWidth": 390
+    },
+    {
+      "name": "alert-confirmed",
+      "width": 1440,
+      "height": 1000,
+      "scrollWidth": 1440
+    },
+    {
+      "name": "alert-confirmed",
+      "width": 390,
+      "height": 844,
+      "scrollWidth": 390
+    },
+    {
+      "name": "ledger-denied",
+      "width": 1440,
+      "height": 1000,
+      "scrollWidth": 1440
+    },
+    {
+      "name": "ledger-denied",
+      "width": 390,
+      "height": 844,
+      "scrollWidth": 390
+    }
+  ],
+  "records": 49,
+  "checked": [
+    "role landing and direct links",
+    "three-month budget and stale token",
+    "finance freeze",
+    "five approved and posted work/expense records",
+    "two recognition records with idempotent retry",
+    "comparison and explicit reason",
+    "finance confirmation and duplicate guard",
+    "management feedback, scope and ledger denial",
+    "1440 and 390 overflow checks"
+  ]
+}
