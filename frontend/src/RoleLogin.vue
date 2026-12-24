@@ -32,7 +32,7 @@ async function submit() {
 <template>
   <section class="login-panel">
     <span class="login-mark"><UserRound :size="25" /></span>
-    <h1>WD财务系统登录</h1>
+    <h1>WD项目成本管理系统登录</h1>
     <form class="role-form" :aria-busy="busy" @submit.prevent="submit">
       <label>登录角色<select v-model="role" required><option value="">请选择角色</option><option v-for="[key, label] in props.roles" :key="key" :value="key">{{ label }}</option></select></label>
       <label>账号<input v-model="username" required maxlength="150" autocomplete="username" autocapitalize="off" spellcheck="false"></label>

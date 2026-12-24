@@ -63,7 +63,7 @@ function recordLocation() {
     visited.value.add(next.id)
     storeTabs(account.value, tabs.value)
   }
-  document.title = next.label + ' | WD财务系统'
+  document.title = next.label + ' | WD项目成本管理系统'
   if (previous?.id !== next.id || previous?.hash !== next.hash || focusPage || focusTab) {
     const shouldFocus = focusPage
     const shouldFocusTab = focusTab
@@ -339,7 +339,7 @@ onUnmounted(() => {
       <div class="identity">
         <button v-if="account" class="icon-button mobile-menu" type="button" aria-label="打开导航"
           aria-controls="mobile-navigation" :aria-expanded="drawerOpen" @click="openDrawer"><Menu :size="22" /></button>
-        <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"><LayoutDashboard :size="20" /></span><span>WD财务系统</span></a>
+        <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"><LayoutDashboard :size="20" /></span><span>WD项目成本管理系统</span></a>
         <span v-if="company" class="topbar-company" :title="company"><Building2 :size="16" /><span>{{ company }}</span></span>
         <div class="header-tools">
           <a v-if="showReviews" class="icon-button header-optional" href="/timesheets/?queue=review" aria-label="审批待办" title="审批待办"><Bell :size="18" /></a>

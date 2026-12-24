@@ -61,7 +61,7 @@ function isDownloadAvailable(path) {
 }
 
 function showMissingDownload() {
-  document.querySelector('#download-status').innerHTML = '<span class="download-orbit" aria-hidden="true">i</span><div><h3>WD财务系统源码暂不可下载</h3><p>请联系代码维护者获取已核对的 WDERP-source.zip。</p></div>'
+  document.querySelector('#download-status').innerHTML = '<span class="download-orbit" aria-hidden="true">i</span><div><h3>WD项目成本管理系统源码暂不可下载</h3><p>请联系代码维护者获取已核对的 WDERP-source.zip。</p></div>'
 }
 
 Promise.all([
@@ -76,7 +76,7 @@ Promise.all([
     checksumLink.hidden = !checksumAvailable
     const status = document.querySelector('#download-status')
     status.classList.add('download-ready')
-    status.innerHTML = '<span class="download-orbit" aria-hidden="true">✓</span><div><h3>WD财务系统源码压缩包可用</h3><p>下载后按下方说明校验依赖、准备本机配置和空库，再开始部署。</p></div>'
+    status.innerHTML = '<span class="download-orbit" aria-hidden="true">✓</span><div><h3>WD项目成本管理系统源码压缩包可用</h3><p>下载后按下方说明校验依赖、准备本机配置和空库，再开始部署。</p></div>'
     status.setAttribute('role', 'status')
   })
 
@@ -113,4 +113,4 @@ preview.addEventListener('click', () => {
   showSection(0)
 })
 
-document.title = 'WD财务系统使用教程'
+document.title = 'WD项目成本管理系统使用教程'

@@ -1,4 +1,4 @@
-# WD财务系统预计完工成本验收与发布
+# WD项目成本管理系统预计完工成本验收与发布
 
 ## 首页口径
 
@@ -73,5 +73,5 @@ npm.cmd run preview -- --host 127.0.0.1 --port 5188 --strictPort --outDir $revie
 
 1. 由发布负责人核对正式数据库目标、备份及 `operations` 迁移版本。正式库应至少已履行前序迁移审批。使用配置好的正式环境先执行 `python manage.py migrate operations 0013_completion_forecast --plan`，核对计划与预期一致。可在影子环境用 `sqlmigrate` 预审建表及索引。
 2. 审批后执行 `python manage.py migrate operations 0013_completion_forecast`。该增量迁移创建空的 `operations_completionforecast` 表。正式 MySQL 由有权限的 DBA 在相同目标库执行 [快照写保护 SQL](completion_forecast_guards.mysql.sql)，并确认 UPDATE/DELETE 守卫已安装。SQLite 在迁移中安装守卫。
-3. 核对新表记录数为 0，再发布本次 Django 及前端构建。正式入口为 WD财务系统首页“预计完工成本”。发布烟测用授权财务检查“暂无预测数据”、原报表和期间筛选，用项目负责人或成员确认入口不可见。实际首次录入由授权财务依据真实资料完成。
+3. 核对新表记录数为 0，再发布本次 Django 及前端构建。正式入口为 WD项目成本管理系统首页“预计完工成本”。发布烟测用授权财务检查“暂无预测数据”、原报表和期间筛选，用项目负责人或成员确认入口不可见。实际首次录入由授权财务依据真实资料完成。
 4. 若需应用回滚，先回退前后端版本并保留快照表和审计记录。已有记录时保留数据库迁移，数据库回退按正式变更计划处理。

@@ -1,4 +1,4 @@
-"""启动本机 WD财务系统。双击 Start_WDERP.cmd，或用 Python 执行本文件。"""
+"""启动本机 WD项目成本管理系统。双击 Start_WDERP.cmd，或用 Python 执行本文件。"""
 
 import ctypes
 from ctypes import wintypes
@@ -215,7 +215,7 @@ def launch():
         '/assets/' in get_page(url) for url in (HOME, HOME + 'monthly/')), launched)
     check_listener(5173, entries[5173])
     wait_ready("前端到 Django 的 API 代理", lambda: check_api(HOME + "api/erp/session/"))
-    print(f"\nWD财务系统启动成功，首页 {HOME}\n关闭启动窗口后，服务继续运行。", flush=True)
+    print(f"\nWD项目成本管理系统启动成功，首页 {HOME}\n关闭启动窗口后，服务继续运行。", flush=True)
 
 
 def main():
@@ -236,7 +236,7 @@ def main():
         raise ctypes.WinError(ctypes.get_last_error())
     try:
         if ctypes.get_last_error() == 183:
-            raise RuntimeError("另一个 WD财务系统启动脚本正在执行，请稍后重试。")
+            raise RuntimeError("另一个 WD项目成本管理系统启动脚本正在执行，请稍后重试。")
         launch()
     finally:
         kernel.CloseHandle(mutex)

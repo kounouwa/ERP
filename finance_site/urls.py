@@ -6,9 +6,9 @@ from django.urls import include, path
 from contacts import views
 from . import admin_labels
 
-admin.site.site_header = "WD财务系统管理后台"
-admin.site.site_title = "WD财务系统管理后台"
-admin.site.index_title = "WD财务系统管理"
+admin.site.site_header = "WD项目成本管理系统管理后台"
+admin.site.site_title = "WD项目成本管理系统管理后台"
+admin.site.index_title = "WD项目成本管理系统"
 admin.site.site_url = settings.ERP_FRONTEND_URL
 admin.site.login_template = "operations/admin_login.html"
 

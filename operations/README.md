@@ -1,4 +1,4 @@
-# WD财务系统业务与运维说明
+# WD项目成本管理系统业务与运维说明
 
 Vue 使用既有工作台 `/`，以及 `/organization/`、`/projects/`、`/budgets/`、`/timesheets/`、`/costs/`、`/reports/` 和 `/system/`。`/final-accounts/` 可直达决算报表，`/contact/` 提供联系表单。财务接口位于 `/api/erp/`。
 
