@@ -141,6 +141,7 @@ def organization_data(user, profile):
         rules = rules.filter(department__company_id=company_id) if profile.role == Role.FINANCE and company_id else rules.none()
     return JsonResponse({
         "companies": list(companies.values("id", "code", "name", "active")),
+        "defaultCompanyId": default_organization_company(companies),
         "departments": department_rows,
         "positions": list(Position.objects.values("id", "code", "name", "active")),
         "costCenters": list(centers.values("id", "company_id", "department_id", "code", "name", "active")),
@@ -160,13 +161,15 @@ def organization_data(user, profile):
         "departmentScopes": [{"id": item.pk, "profileId": item.profile_id,
                               "profileName": item.profile.user.first_name or item.profile.user.get_username(),
                               "department": item.department_id, "departmentName": item.department.name,
-                              "canReview": item.can_review, "canViewPeople": item.can_view_people}
+                              "canReview": item.can_review, "canViewPeople": item.can_view_people,
+                              "canDelete": admin}
                              for item in department_scopes],
         "managementScopes": [{"id": item.pk, "profileId": item.profile_id,
                               "profileName": item.profile.user.first_name or item.profile.user.get_username(),
                               "company": item.company_id, "companyName": item.company.name,
                               "department": item.department_id,
-                              "departmentName": item.department.name if item.department_id else "全公司"}
+                              "departmentName": item.department.name if item.department_id else "全公司",
+                              "canDelete": admin}
                              for item in management_scopes],
         "projects": [{"id": item.pk, "code": item.code, "name": item.name, "company": item.company_id,
                       "department": item.owner_department_id, "departmentName": item.owner_department.name
@@ -201,12 +204,27 @@ def log(user, action, target, details=None):
     ActionLog.objects.create(actor=user, action=action, target=target, details=details or {})
 
 
+DEFAULT_ORGANIZATION_COMPANY = 'WDERP 本机演示公司'
+
+
+def default_organization_company(companies):
+    return companies.filter(name=DEFAULT_ORGANIZATION_COMPANY, active=True).values_list('pk', flat=True).first()
+
+
+def preserve_number(item, data, field='code', key='code'):
+    existing = getattr(item, field)
+    number = str(data.get(key, existing) or '').strip()
+    if item.pk and existing and number != existing:
+        raise ValueError('已有编号不能更改。')
+    setattr(item, field, number)
+
+
 def save_company(data, user):
     company_id = get_id(data, "id")
     company = Company.objects.filter(pk=company_id).first() if company_id else Company()
     if company_id and not company:
         raise ValueError("公司不存在。")
-    company.code = str(data.get("code", "")).strip()
+    preserve_number(company, data)
     company.name = str(data.get("name", "")).strip()
     company.active = bool(data.get("active", True))
     if not company.code or not company.name:
@@ -214,7 +232,7 @@ def save_company(data, user):
     company.full_clean()
     company.save()
     log(user, "organization", f"company:{company.pk}", {"code": company.code, "name": company.name})
-    return {"id": company.pk}
+    return {"id": company.pk, "code": company.code}
 
 
 def save_department(data, user):
@@ -242,7 +260,7 @@ def save_department(data, user):
         ancestor = ancestor.parent
     department.company = company
     department.parent = parent
-    department.code = str(data.get("code", "")).strip()
+    preserve_number(department, data)
     department.name = str(data.get("name", "")).strip()
     department.legacy = False
     department.active = bool(data.get("active", True))
@@ -251,7 +269,7 @@ def save_department(data, user):
     department.full_clean()
     department.save()
     log(user, "organization", f"department:{department.pk}", {"code": department.code, "name": department.name})
-    return {"id": department.pk}
+    return {"id": department.pk, "code": department.code}
 
 
 def save_position(data, user):
@@ -259,7 +277,7 @@ def save_position(data, user):
     position = Position.objects.filter(pk=position_id).first() if position_id else Position()
     if position_id and not position:
         raise ValueError("岗位不存在。")
-    position.code = str(data.get("code", "")).strip()
+    preserve_number(position, data)
     position.name = str(data.get("name", "")).strip()
     position.active = bool(data.get("active", True))
     if not position.code or not position.name:
@@ -267,7 +285,7 @@ def save_position(data, user):
     position.full_clean()
     position.save()
     log(user, "organization", f"position:{position.pk}", {"code": position.code, "name": position.name})
-    return {"id": position.pk}
+    return {"id": position.pk, "code": position.code}
 
 
 def save_cost_center(data, user):
@@ -282,7 +300,7 @@ def save_cost_center(data, user):
         raise ValueError("成本中心的公司或部门无效。")
     center.company = company
     center.department = department
-    center.code = str(data.get("code", "")).strip()
+    preserve_number(center, data)
     center.name = str(data.get("name", "")).strip()
     center.active = bool(data.get("active", True))
     if not center.code or not center.name:
@@ -290,7 +308,7 @@ def save_cost_center(data, user):
     center.full_clean()
     center.save()
     log(user, "organization", f"cost-center:{center.pk}", {"code": center.code})
-    return {"id": center.pk}
+    return {"id": center.pk, "code": center.code}
 
 
 def save_expense_category(data, user):
@@ -299,7 +317,7 @@ def save_expense_category(data, user):
     if category_id and not category:
         raise ValueError("费用类别不存在。")
     category.company = Company.objects.filter(pk=get_id(data, "company", True)).first()
-    category.code = str(data.get("code", "")).strip()
+    preserve_number(category, data)
     category.name = str(data.get("name", "")).strip()
     category.active = bool(data.get("active", True))
     if not category.company or not category.code or not category.name:
@@ -309,7 +327,7 @@ def save_expense_category(data, user):
     category.full_clean()
     category.save()
     log(user, "configuration", f"expense-category:{category.pk}", {"code": category.code})
-    return {"id": category.pk}
+    return {"id": category.pk, "code": category.code}
 
 
 def save_parameter(data, user):
@@ -366,7 +384,10 @@ def save_staff(data, user):
     profile.position = position
     profile.cost_center = center
     profile.department = department.name[:80] if department else profile.department
-    profile.employee_code = str(data.get("employeeCode", "")).strip()
+    preserve_number(profile, data, 'employee_code', 'employeeCode')
+    if profile.employee_code and 'employeeCode' in data and StaffProfile.objects.filter(
+            employee_code__iexact=profile.employee_code).exclude(pk=profile.pk).exists():
+        raise ValueError('员工编号已存在。')
     profile.active = bool(data.get("active", True))
     profile.can_view_rates = bool(data.get("canViewRates", False))
     profile.can_view_person_amounts = bool(data.get("canViewPersonAmounts", False))
@@ -380,7 +401,7 @@ def save_staff(data, user):
         EmployeeAppointment.objects.create(user=staff_user, company=company, department=department,
             position=position, cost_center=center, starts_on=timezone.localdate(), is_primary=True)
     log(user, "organization", f"staff:{profile.pk}", {"role": profile.role, "company": company.pk if company else None})
-    return {"id": profile.pk}
+    return {"id": profile.pk, "code": profile.employee_code}
 
 
 def save_appointment(data, user):
@@ -474,7 +495,10 @@ def save_project(data, user):
                       or not alternate.is_active or not alternate.erp_profile.active
                       or employee_company(alternate, today) != company.pk or alternate.pk == lead.pk):
         raise ValueError("代理审核人必须是另一名同公司的项目负责人。")
-    project.code = str(data.get("code", "")).strip()
+    new_code = str(data.get('code', project.code) or '').strip()
+    if project_id and new_code != project.code:
+        raise ValueError('已有项目编号不能更改。')
+    project.code = new_code
     project.name = str(data.get("name", "")).strip()
     project.company = company
     project.owner_department = department
@@ -513,7 +537,7 @@ def save_project(data, user):
     assignment["member_ids"] = list(project.members.order_by("pk").values_list("pk", flat=True))
     record("project", project, "assignment", user, assignment, project.pk)
     log(user, "project", f"project:{project.pk}", {"code": project.code})
-    return {"id": project.pk}
+    return {"id": project.pk, "code": project.code}
 
 
 def update_project_members(project, member_ids, today):
@@ -676,7 +700,7 @@ def save_department_scope(data, user):
         "can_review": bool(data.get("canReview", True)), "can_view_people": bool(data.get("canViewPeople", True)),
     })
     log(user, "authorization", f"department:{department.pk}", {"profile": profile.pk})
-    return {"id": department.pk}
+    return {"id": department.pk, "code": department.code}
 
 
 def save_management_scope(data, user):
@@ -756,7 +780,7 @@ def save_allocation_rule(data, user, profile):
     rule = AllocationRule.objects.select_for_update().filter(pk=rule_id, department=department).first() if rule_id else AllocationRule(department=department)
     if rule is None:
         raise ValueError("规则不存在或成本池部门已改变。")
-    rule.code = str(data.get("code") or "").strip()
+    preserve_number(rule, data)
     rule.name = str(data.get("name") or "").strip()
     rule.method, rule.weights, rule.beneficiary_ids = rule_settings(data.get("method"), data.get("weights"),
                                                                  data.get("beneficiaries") or [], department)
@@ -769,7 +793,7 @@ def save_allocation_rule(data, user, profile):
     rule.save()
     version = record("allocation_rule", rule, "updated" if rule_id else "created", user, rule_payload(rule))
     log(user, "configuration", f"allocation-rule:{rule.pk}", {"version_id": version.pk})
-    return {"id": rule.pk, "versionId": version.pk}
+    return {"id": rule.pk, "code": rule.code, "versionId": version.pk}
 
 
 def revoke_department_scope(data, user):

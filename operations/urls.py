@@ -28,4 +28,5 @@ urlpatterns = [
     path("history/<slug:kind>/<int:source_id>/", views.history),
     path("history/<slug:kind>/<int:source_id>/<int:version_id>/", views.history),
     path("actions/<slug:action>/", views.change),
+    path("delete/<slug:entity>/<int:object_id>/", views.delete_action),
 ]

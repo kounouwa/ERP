@@ -1,0 +1,85 @@
+/* Shared typography for the directory, page tutorials and all spotlight steps. */
+.help-dialog, .driver-popover.erp-guide-popover {
+  font-family: var(--app-font, system-ui, 'Microsoft YaHei', sans-serif);
+  font-size: 15px;
+  line-height: 1.65;
+  color: #17283e;
+  line-break: strict;
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+.help-dialog {
+  width: min(660px, calc(100% - 24px));
+  max-height: min(84dvh, 740px);
+  box-sizing: border-box;
+  padding: 0;
+  margin: auto;
+  border: 1px solid #c8d6e5;
+  border-radius: 12px;
+  background: #fff;
+}
+.help-dialog[open] { display: flex; flex-direction: column; }
+.help-dialog::backdrop { background: #142438a0; }
+.help-dialog-header, .help-dialog-footer { display: flex; align-items: center; gap: 8px; padding: 12px 18px; flex: none; }
+.help-dialog-header { justify-content: space-between; border-bottom: 1px solid #dfe7ef; }
+.help-dialog .help-dialog-header h2 { font-size: 1.2rem; line-height: 1.38; padding: 0; border: 0; margin: 0; }
+.help-dialog .help-dialog-header button { flex: none; }
+.help-dialog-body { min-inline-size: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 16px 18px; scrollbar-gutter: stable; }
+.help-dialog-footer { flex-wrap: wrap; justify-content: flex-end; border-top: 1px solid #dfe7ef; }
+.help-dialog-footer :is(button, a) { min-height: 40px; white-space: normal; }
+.help-dialog-footer > span { margin-inline-end: auto; white-space: nowrap; font-size: .9rem; color: #465a72; }
+.help-location-status { flex: 0 0 100%; margin: 0; color: #465a72; }
+.help-step-list, .overview-catalog ol { padding-inline-start: 1.65rem; margin-block: 0; }
+.help-step-list li { padding-inline-start: 4px; }
+.help-step-list li + li, .overview-catalog li + li { margin-top: 8px; }
+.help-step-list button { width: 100%; padding: 8px 10px; text-align: start; border: 1px solid transparent; border-radius: 6px; background: transparent; color: inherit; font: inherit; white-space: normal; }
+.help-step-list button:hover, .help-step-list button[aria-current='step'] { background: #eef6ff; border-color: #b6d5f2; }
+.help-related { margin: 12px 0 0; }
+.help-dialog .help-terms { display: block; margin: 16px 0 0; padding-top: 12px; border-top: 1px solid #dfe7ef; }
+.help-dialog .help-terms > div + div { margin-top: 12px; }
+.help-dialog .help-terms dt { display: block; font-weight: 700; color: #263f59; }
+.help-dialog .help-terms dd { display: block; margin: 2px 0 0; }
+.help-dialog :is(li, dt, dd, p) { min-inline-size: 0; }
+.help-dialog-body :is(ol, ul) { list-style-position: outside; }
+.help-step-list button { display: block; }
+.overview-catalog > p { margin: 0 0 16px; }
+.overview-catalog li a { font-weight: 700; }
+.overview-catalog li p { margin: 3px 0 0; }
+.overview-catalog h3 { margin: 18px 0 5px; }
+.overview-catalog nav { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.overview-catalog nav a { padding-block: 4px; }
+.guide-demo-card { width: fit-content; max-width: 100%; background: #edf5fd; color: #213d5c; border: 1px solid #aac4dd; border-radius: 6px; padding: 8px 12px; margin-block: 6px 12px; line-height: 1.45; overflow-wrap: anywhere; }
+.guide-demo-card strong { display: block; font-size: 13px; }
+.guide-demo-card span { font-size: 14px; }
+.driver-popover.erp-guide-popover {
+  flex-direction: column;
+  width: min(390px, calc(100vw - 24px));
+  min-width: 0;
+  max-width: none;
+  max-height: calc(100dvh - 24px);
+  border: 1px solid #d2deea;
+  padding: 15px 16px 13px;
+  border-radius: 10px;
+}
+.driver-popover.erp-guide-popover[style*="display: block"] { display: flex !important; }
+.erp-guide-popover .driver-popover-title { padding-inline-end: 35px; font-size: 18px; line-height: 1.4; }
+.erp-guide-popover .driver-popover-description { min-height: 0; overflow: auto; overscroll-behavior: contain; font-size: 15px; line-height: 1.65; }
+.erp-guide-popover .driver-popover-description p { margin: 6px 0 0; }
+.erp-guide-popover .guide-spotlight-note { color: #405774; border-top: 1px solid #dfe7ef; padding-top: 8px; }
+.erp-guide-popover .driver-popover-close-btn { top: 5px; right: 6px; width: 34px; height: 34px; color: #405774; }
+.erp-guide-popover .driver-popover-footer { flex: none; flex-wrap: wrap; text-align: start; gap: 7px 12px; margin-top: 11px; }
+.erp-guide-popover .driver-popover-progress-text { font-size: 13px; color: #465a72; white-space: nowrap; }
+.erp-guide-popover .driver-popover-navigation-btns { gap: 6px; }
+.erp-guide-popover .driver-popover-footer-btn { min-height: 40px; padding: 5px 10px; border-color: #abbcd0; border-radius: 5px; font: inherit; font-size: 14px; white-space: nowrap; }
+.erp-guide-popover .driver-popover-navigation-btns button + button { margin-inline-start: 0; }
+.erp-guide-popover .driver-popover-next-btn { background: #14599b; border-color: #14599b; color: #fff; }
+.erp-guide-popover .driver-popover-next-btn:hover { background: #0e4380; }
+.erp-guide-popover button:focus-visible, .help-dialog :is(a, button):focus-visible { outline: 2px solid #15538b; outline-offset: 2px; }
+.erp-guide-error { color: #a21c2b; }
+.erp-guide-error:empty { display: none; }
+@media (max-width: 420px) {
+  .help-dialog-header, .help-dialog-footer { padding-inline: 12px; }
+  .help-dialog-body { padding-inline: 12px; }
+  .help-dialog-footer > span { flex-basis: 100%; }
+  .driver-popover.erp-guide-popover { width: min(350px, calc(100vw - 24px)); }
+}

@@ -213,7 +213,7 @@ def projects_for(user, profile):
 
 
 def entries_for(user, profile):
-    entries = Entry.objects.all()
+    entries = Entry.objects.filter(withdrawn=False)
     if profile.role == ADMIN_ROLE:
         return entries
     if profile.role == Role.MANAGEMENT:
@@ -234,7 +234,7 @@ def entries_for(user, profile):
         match |= Q(department_at_occurrence_id__in=authorized_departments(profile))
         match |= Q(department_at_occurrence_id__in=review_departments(profile),
                    ownership_confirmed=True, posted=False, resource_review=Review.PENDING)
-    return entries.filter(match)
+    return entries.filter(match).filter(withdrawn=False)
 
 
 def review_lines(entry, user, profile, prior_reviews, delegate_enabled=None):

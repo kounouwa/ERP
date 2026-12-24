@@ -44,6 +44,7 @@ a:hover { color: #a34e32; }
 .guide-hero h1 { margin: 0; color: #193b34; font-family: 'DM Serif Text', 'Times New Roman', serif; font-size: clamp(52px, 7vw, 78px); font-weight: 400; letter-spacing: -.047em; line-height: .98; }
 .guide-hero h1 em { color: #ac5c40; font-weight: 400; }
 .hero-copy { max-width: 590px; margin: 21px 0 26px; color: #607068; font-size: 15px; line-height: 1.85; }
+.hero-actions button { font: inherit; cursor: pointer; }
 .hero-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
 .action-main, .action-download { min-height: 43px; display: inline-flex; align-items: center; gap: 18px; padding: 0 17px; border-radius: 6px; text-decoration: none; font-size: 12px; font-weight: 600; }
 .action-main { color: #fff; background: #204d3e; }
@@ -102,6 +103,10 @@ tbody tr:last-child th, tbody tr:last-child td { border-bottom: 0; }
 .check-list b { color: #365841; }
 .chip-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 22px 0; }
 .chip-row span { padding: 7px 12px; border: 1px solid #cad9cd; border-radius: 99px; color: #466451; background: #eaf1e9; font-size: 10px; }
+.manual-workflow { padding-inline-start: 1.6em; max-inline-size: 780px; }
+.manual-workflow li { padding: 12px 4px; border-block-start: 1px solid #dce4dd; }
+.manual-workflow :is(h3, p) { margin: 0 0 6px; line-height: 1.65; overflow-wrap: anywhere; }
+.manual-workflow a { text-decoration: underline; }
 .steps { display: grid; gap: 0; padding: 0; margin: 25px 0; list-style: none; counter-reset: steps; }
 .steps li { display: grid; grid-template-columns: 180px 1fr; gap: 18px; padding: 14px 0; border-top: 1px solid #dce4dd; counter-increment: steps; }
 .steps li b { color: #365b46; font-size: 12px; }

@@ -110,7 +110,7 @@ def summary(user, profile, query):
     annual_budget = quarter_budget = Decimal("0.00")
     period_cost = labor_cost = Decimal("0.00")
     for project in projects:
-        evidence = list(RevenueEvidence.objects.filter(project=project).prefetch_related(
+        evidence = list(RevenueEvidence.objects.filter(project=project, withdrawal__isnull=True).prefetch_related(
             "recognitions__corrections"))
         confirmed = Decimal("0.00")
         for item in evidence:
@@ -205,7 +205,7 @@ def evidence_rows(user, profile, project_id):
     if project is None:
         return None
     closed = FinalAccount.objects.filter(project=project).exists()
-    items = RevenueEvidence.objects.filter(project=project).prefetch_related("recognitions__corrections").order_by("expected_on", "pk")
+    items = RevenueEvidence.objects.filter(project=project, withdrawal__isnull=True).prefetch_related("recognitions__corrections").order_by("expected_on", "pk")
     return _evidence_detail(items, can_write=_can_write(profile) and not closed)
 
 
@@ -228,7 +228,9 @@ def _evidence_detail(items, can_write):
         rows.append({"id": item.pk, "kind": item.kind, "reference": item.reference,
             "amount": _money(item.amount), "expectedOn": item.expected_on, "confirmed": _money(confirmed),
             "remaining": _money(item.amount - confirmed), "recognitions": recognitions,
-            "canWrite": can_write})
+            "canWrite": can_write,
+            "canDelete": bool(can_write and not item.recognitions.exists()
+                              and not FinalAccount.objects.filter(project=item.project).exists())})
     return rows
 
 
@@ -274,7 +276,7 @@ def create_evidence(user, profile, data):
             closed = _reject_closed_project(project)
             if closed:
                 return closed
-            prior_amount = RevenueEvidence.objects.filter(project=project).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
+            prior_amount = RevenueEvidence.objects.filter(project=project, withdrawal__isnull=True).aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
             if prior_amount + amount > project.contract_amount:
                 return JsonResponse({"error": "凭据金额超过项目合同未分配余额。"}, status=422)
             revenue = RevenueEvidence.objects.create(project=project, kind=kind, reference=reference, amount=amount, expected_on=expected_on, created_by=user)
@@ -304,7 +306,10 @@ def recognize(user, profile, data):
     try:
         with transaction.atomic():
             project = lock_project(project.pk)
-            evidence = RevenueEvidence.objects.select_for_update().filter(pk=data.get("evidence"), project=project, kind=project.revenue_method).first()
+            evidence = RevenueEvidence.objects.select_for_update().filter(
+                pk=data.get("evidence"), project=project, kind=project.revenue_method,
+                withdrawal__isnull=True,
+            ).first()
             if evidence is None:
                 return JsonResponse({"error": "收入依据无效。"}, status=404)
             prior = RevenueRecognition.objects.filter(evidence=evidence, request_key=key).first()

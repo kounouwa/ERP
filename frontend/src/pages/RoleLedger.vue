@@ -2,9 +2,11 @@
 import { ArrowUpRight, Check, ClipboardCheck, Download, History, Pencil, Plus, RotateCcw, Search, X } from '@lucide/vue'
 import { computed, nextTick, ref, useId, watch } from 'vue'
 import { homeLabel, money, projectStatus } from '../data'
+import { pendingSubmission } from '../submission'
 import { api, downloadApi } from '../erp-api'
 import { reportKinds } from '../navigation'
 import { archiveHelp, pageHelp, terms } from '../business-help'
+import { ancillaryHelp, organizationHelp, reportHelp } from '../page-tutorials'
 import PageHelp from '../PageHelp.vue'
 import Dashboard from './Dashboard.vue'
 import ProjectPlanning from './ProjectPlanning.vue'
@@ -12,6 +14,8 @@ import ProjectPlanning from './ProjectPlanning.vue'
 const props = defineProps({ route: Object, account: Object, adminUrl: String, active: Boolean, refresh: Number })
 const emit = defineEmits(['navigate', 'replace-query'])
 const uid = useId()
+const actionSubmission = pendingSubmission()
+const entitySubmission = pendingSubmission()
 const query = new URLSearchParams(props.route.search)
 const reportKeys = ['company', 'department', 'project', 'person', 'year', 'month', 'quarter', 'from', 'to']
 const routeReportFilters = searchParams => Object.fromEntries(reportKeys.map(key => [key, searchParams.get(key) || '']))
@@ -106,6 +110,17 @@ const entityForms = {
   rate: ['设置人员有效费率', [['user', '员工', 'staff'], ['hourlyRate', '小时费率', 'money'], ['startsOn', '生效日期', 'date'], ['endsOn', '失效日期', 'dateOptional']]],
   'allocation-rule': ['成本分摊规则', [['department', '成本池部门', 'department'], ['code', '规则编号', 'text'], ['name', '规则名称', 'text'], ['method', '分摊方法', 'allocationMethod'], ['beneficiaries', '指定受益项目', 'projectMulti'], ['startsOn', '生效日期', 'dateOptional'], ['endsOn', '失效日期', 'dateOptional'], ['active', '启用', 'checkbox']]],
 }
+const deleteableEntities = new Set(['company', 'department', 'position', 'cost-center', 'expense-category', 'project', 'assignment', 'stage', 'task', 'staff', 'appointment'])
+const deleteableForRole = action => admin.value && deleteableEntities.has(action)
+const deletionReason = ref('')
+const deletableDraft = computed(() => {
+  if (!entityValues.value.id) return false
+  const action = entityAction.value
+  if (!deleteableForRole(action)) return false
+  if (action === 'department' && entityValues.value.legacy) return false
+  if (action === 'project' && entityValues.value.closed) return false
+  return true
+})
 
 const selectTypes = new Set(['company', 'department', 'position', 'costCenter', 'staff', 'account', 'staffMulti',
   'lead', 'project', 'projectMulti', 'stage', 'role', 'assignmentRole', 'resourceProfile', 'managementProfile', 'allocationMethod'])
@@ -119,13 +134,13 @@ const entityOptions = key => {
   if (key === 'position') return (org.positions || []).filter(x => x.active).map(x => [x.id, x.name])
   if (key === 'costCenter') return (org.costCenters || []).filter(x => x.active && (!companyId || x.company_id === companyId)).map(x => [x.id, `${x.code} ${x.name}`])
   if (key === 'account') return (org.accounts || []).map(x => [x.id, `${x.name} · ${x.username}`])
-  if (key === 'staff' || key === 'staffMulti') return (org.staff || []).filter(x => companyMatches(x)).map(x => [x.id, `${x.name} · ${x.username}`])
+  if (key === 'staff' || key === 'staffMulti') return (org.staff || []).filter(x => companyMatches(x) && x.profileId).map(x => [x.id, `${x.name} · ${x.username}`])
   if (key === 'lead') return (org.staff || []).filter(x => x.role === 'lead' && x.active && companyMatches(x)).map(x => [x.id, x.name])
   if (key === 'project') return (org.projects || []).map(x => [x.id, `${x.code} ${x.name}`])
   if (key === 'projectMulti') return projectsForPool(form.department).map(x => [x.id, `${x.code} ${x.name}`])
   if (key === 'stage') return (org.stages || []).filter(x => x.active && (!form.project || !x.project_id || x.project_id === form.project)).map(x => [x.id, x.name])
-  if (key === 'resourceProfile') return (org.staff || []).filter(x => x.role === 'resource').map(x => [x.profileId, x.name])
-  if (key === 'managementProfile') return (org.staff || []).filter(x => x.role === 'management').map(x => [x.profileId, x.name])
+  if (key === 'resourceProfile') return (org.staff || []).filter(x => x.role === 'resource' && x.profileId).map(x => [x.profileId, x.name])
+  if (key === 'managementProfile') return (org.staff || []).filter(x => x.role === 'management' && x.profileId).map(x => [x.profileId, x.name])
   if (key === 'role') return org.roles || []
   if (key === 'allocationRuleOptional') return (org.allocationRules || [])
     .filter(rule => !entityValues.value.department || rule.department === Number(entityValues.value.department))
@@ -139,7 +154,6 @@ const projectPhases = computed(() => [...new Set((organization.value?.stages || 
   stage.active && (!stage.project_id || stage.project_id === entityValues.value.id) &&
   (!stage.company_id || stage.company_id === entityValues.value.company)).map(stage => stage.name))])
 const projectFieldHelp = {
-  code: '必填，使用唯一的项目编号，最多 32 字。',
   name: '必填，填写正式项目名称，最多 120 字。',
   company: '必填，已有项目的公司不可变更。',
   department: '必填，从所选公司的启用部门中选择。',
@@ -157,7 +171,6 @@ const actionHelp = {
   minutes: '0–1440 分钟。工时或费用至少一项大于 0。',
   expense: '填实际发生的人民币金额，非负，最多两位小数。未发生可填 0。',
   expense_category: '费用大于 0 且公司有启用类别时必选；未配置类别时系统记作「未分类」。',
-  reference: '必填，使用唯一分摊单号，最多 64 字。',
   department_id: '选择产生间接费用的成本池部门。',
   end: '结束日期不得早于开始日期。',
   amount: '必填，人民币元，须大于 0，最多两位小数。',
@@ -173,8 +186,23 @@ const currentHelp = computed(() => {
   if (section.value === 'timesheets') return [...pageHelp.timesheets,
     ...(['lead', 'resource', 'admin'].includes(role.value) ? pageHelp.reviewEntry : []),
     ...(canAccount.value ? pageHelp.postEntry : [])]
+  if (section.value === 'organization') return organizationHelp(selectedTab.value[0], selectedTab.value[1], canEditTab.value)
+  if (section.value === 'costs') return pageHelp.costs.slice(0, 1)
+  if (section.value === 'system') return ancillaryHelp.system
+  if (section.value === 'reports') return reportHelp(reportKind.value)
   return pageHelp[section.value]
 })
+
+const tutorialTitle = computed(() => section.value === 'organization' ? selectedTab.value[1] : props.route.label)
+const tutorialAnchors = computed(() => ({
+  projects: ['[data-guide=project-search]', '[data-tutorial=new-project]', '[data-tutorial=new-project]', '[data-guide=project-search]'],
+  budgets: ['[data-tutorial=budget-status]', '[data-tutorial=budget-history], [data-tutorial=budget-status]', '[data-tutorial=total-budget]'],
+  timesheets: ['[data-tutorial=new-entry], [data-guide=entry-status]', '[data-tutorial=new-entry]', '[data-guide=entry-status]', '[data-guide=entry-status]'],
+  costs: ['[data-guide=cost-filter]'],
+  reports: ['.report-filters select', '[data-guide=report-apply]', '[data-tutorial=report-export], .report-panel .table-scroll'],
+  organization: ['[data-guide=org-tab][aria-pressed=true]', '[data-tutorial=org-search]', canEditTab.value ? '[data-tutorial=org-new]' : '[data-tutorial=org-search]'],
+  system: ['[data-guide=system-users-heading]', '[data-guide=system-settings]', '[data-tutorial=system-log]'],
+})[section.value])
 
 const projectRows = computed(() => data.value?.projects || organization.value?.projects || [])
 const entryRows = computed(() => data.value?.entries || [])
@@ -300,6 +328,11 @@ function updateEntryFilters() {
 }
 
 function selectEntityField(key, value) {
+  if (entityAction.value === 'stage' && key === 'project') {
+    const selected = organization.value?.projects.find(item => String(item.id) === String(value))
+    if (selected?.company) entityValues.value.company = selected.company
+    return
+  }
   if (entityAction.value !== 'project') return
   if (key === 'company') {
     entityValues.value.department = ''
@@ -365,7 +398,7 @@ function actionFields(action) {
   ]
   if (action === 'coordinate') return [['note', '协调安排', 'text']]
   if (action === 'allocate') {
-    const fields = [['reference', '分摊单号', 'text'], ['department_id', '成本池部门', 'department'],
+    const fields = [['department_id', '成本池部门', 'department'],
       ['start', '开始日期', 'date'], ['end', '结束日期', 'date'], ['amount', '待分摊金额（元）', 'money'],
       ['rule_id', '已配置规则', 'allocationRule']]
     if (!values.value.rule_id) fields.push(['method', '分摊方法', 'allocationMethod'], ['beneficiaries', '指定受益项目', 'beneficiaries'])
@@ -374,11 +407,27 @@ function actionFields(action) {
   return []
 }
 
+const actionHelpSteps = computed(() => ({
+  entry: ancillaryHelp.intake, revise: ancillaryHelp.intake, allocate: ancillaryHelp.allocation,
+  review: pageHelp.reviewEntry, post: pageHelp.postEntry, 'final-draft': ancillaryHelp.closing,
+  close: ancillaryHelp.closing, budget: pageHelp.totalBudget, 'revise-budget': pageHelp.totalBudget,
+  'edit-budget': pageHelp.totalBudget,
+})[current.value?.action])
+const actionHelpAnchors = computed(() => ({
+  entry: ['[data-tutorial=action-day]', '[data-tutorial=action-description]'],
+  revise: ['[data-tutorial=action-day]', '[data-tutorial=action-description]'],
+  allocate: ['[data-tutorial=action-department_id]', '[data-tutorial=action-method]'],
+  review: ['[data-tutorial=action-decision]'], budget: ['[data-tutorial=action-amount]'],
+  'revise-budget': ['[data-tutorial=action-amount]'], 'edit-budget': ['[data-tutorial=action-amount]'],
+  'final-draft': ['[data-tutorial=action-note]'],
+})[current.value?.action])
+
 const actionTitle = action => ({ budget: '编制预算版本', 'edit-budget': '编辑预算草稿', 'revise-budget': '从历史版本修订预算', 'final-draft': '预填写项目决算', freeze: '冻结预算版本', 'return-budget': '退回预算版本', entry: '填报工时与费用',
   revise: '修改并重新提交', review: '审核投入', coordinate: '协调人员投入', post: '核算并入账',
   'confirm-entry': '确认历史投入归属', allocate: '分摊间接成本', close: '确认项目决算' }[action] || '业务操作')
 
 async function openAction(action, row = null) {
+  actionSubmission.clear()
   const projectId = row?.project ?? (['close', 'budget', 'final-draft'].includes(action) && row ? row.id : projectRows.value.find(x =>
     action === 'budget' ? x.canBudget : x.canEnter)?.id)
   current.value = { action, row }
@@ -421,20 +470,27 @@ async function openAction(action, row = null) {
 }
 
 async function runAction(action, row) {
+  if (saving.value) return
   saving.value = true
   dialogError.value = ''
   try {
     const payload = action === 'close' ? { project: row.id } : { ...values.value }
     if (action === 'entry' || action === 'revise') payload.expense = payload.expense || 0
     if (action === 'allocate') prepareWeights(payload, payload.department_id)
+    if (['budget', 'revise-budget', 'entry'].includes(action) || action === 'allocate' && !row) {
+      payload.submissionId = actionSubmission.key(payload)
+    }
     const result = action === 'final-draft'
       ? await api('projects/' + row.id + '/planning/final-draft/', { budget: values.value.budget, note: values.value.note || '' })
       : await api(`actions/${action}/`, payload)
     actionDirty.value = false
     dialog.value?.close()
     current.value = null
-    message.value = result.status === 'pending' ? result.reason === 'zero_weight'
+    const number = action === 'allocate' ? result.reference || row?.reference :
+      ['budget', 'revise-budget'].includes(action) ? 'B-' + result.id : action === 'entry' ? '#' + result.id : ''
+    const confirmation = result.status === 'pending' ? result.reason === 'zero_weight'
       ? '已保存待分摊批次，当前受益权重为零。' : '已保存待分摊批次，受益范围内含已决算项目。' : '已保存。'
+    message.value = number ? confirmation + ' 编号 ' + number : confirmation
     await load()
   } catch (failure) {
     dialogError.value = failure.message
@@ -455,10 +511,17 @@ function prepareWeights(payload, department) {
     selected.has(Number(id)) && weight !== '' && weight != null))
 }
 
+const numberedEntities = { company: '公司编号', department: '部门编号', position: '岗位编号',
+  'cost-center': '成本中心编号', 'expense-category': '费用类别编号', staff: '员工编号',
+  project: '项目编号', 'allocation-rule': '分摊规则编号' }
+const companyDefaultActions = ['department', 'cost-center', 'expense-category', 'staff', 'project']
+
 function openEntity(action, row = null, initial = {}) {
+  entitySubmission.clear()
   entityAction.value = action
   entityDirty.value = false
   entityValues.value = {
+    ...(row || !companyDefaultActions.includes(action) || !organization.value?.defaultCompanyId ? {} : { company: organization.value.defaultCompanyId }),
     active: true,
     primary: true,
     canReview: true,
@@ -469,7 +532,8 @@ function openEntity(action, row = null, initial = {}) {
     hourlyRate: '',
     role: 'member',
     members: [], beneficiaries: [], weights: {}, method: 'hours', sortOrder: 0,
-    ...(row ? { ...row, user: action === 'staff' ? row.id : row.user, company: row.company ?? row.company_id,
+    ...(row ? { ...row, id: action === 'staff' ? row.profileId : row.id,
+      user: action === 'staff' ? row.id : row.user, company: row.company ?? row.company_id,
       project: row.project ?? row.project_id, department: row.department ?? row.department_id,
       stage: row.stage_id, sortOrder: row.sort_order ?? 0, profile: row.profileId,
       members: row.members || [], weights: { ...row.weights } } : {}),
@@ -481,15 +545,41 @@ function openEntity(action, row = null, initial = {}) {
 }
 
 async function saveEntity() {
+  if (entitySaving.value) return
   entitySaving.value = true
   entityError.value = ''
   try {
     const payload = { ...entityValues.value }
     if (entityAction.value === 'allocation-rule') prepareWeights(payload, payload.department)
-    await api(`organization/actions/${entityAction.value}/`, payload)
+    const createsNumber = !payload.id && (numberedEntities[entityAction.value] || ['stage', 'task'].includes(entityAction.value)) || entityAction.value === 'staff' && !payload.employeeCode
+    if (createsNumber) payload.submissionId = entitySubmission.key(payload)
+    const result = await api(`organization/actions/${entityAction.value}/`, payload)
     entityDirty.value = false
     entityDialog.value?.close()
-    message.value = '资料已保存。'
+    entitySubmission.clear()
+    message.value = createsNumber ? '资料已保存。编号 ' + (result.employeeCode || result.code || '#' + result.id) : '资料已保存。'
+    await load()
+  } catch (failure) {
+    entityError.value = failure.message
+  } finally {
+    entitySaving.value = false
+  }
+}
+
+async function deleteEntity() {
+  if (entitySaving.value || !entityValues.value.id) return
+  const reason = window.prompt('请填写撤回原因。仅未生效且未被业务引用的草稿可撤回；已生效档案请使用停用、归档或现有作废流程。')
+  if (reason === null) return
+  if (!reason.trim()) { entityError.value = '请填写撤回原因。'; return }
+  if (!window.confirm('确认撤回或归档该记录？业务编号不会回收，审计记录会保留操作人、时间和原内容。')) return
+  entitySaving.value = true
+  entityError.value = ''
+  try {
+    await api(`delete/${entityAction.value}/${entityValues.value.id}/`, { reason: reason.trim() })
+    entityDirty.value = false
+    entityDialog.value?.close()
+    entitySubmission.clear()
+    message.value = '记录已撤回或归档，编号保持不复用。'
     await load()
   } catch (failure) {
     entityError.value = failure.message
@@ -510,13 +600,39 @@ async function openProject(row) {
 }
 
 async function revokeScope(tab, row) {
-  const action = tab === 'departmentScopes' ? 'revoke-department-scope' : 'revoke-management-scope'
+  const entity = tab === 'departmentScopes' ? 'department-scope' : 'management-scope'
+  const reason = window.prompt('请填写撤销授权原因。授权撤销后会保留审计记录。')
+  if (reason === null) return
+  if (!reason.trim()) { error.value = '请填写撤销原因。'; return }
+  if (!window.confirm('确认撤销该授权？该账号将失去对应范围的访问或审核权限。')) return
   try {
-    await api(`organization/actions/${action}/`, { id: row.id })
+    await api(`delete/${entity}/${row.id}/`, { reason: reason.trim() })
     message.value = '授权已撤销。'
     await load()
   } catch (failure) {
     error.value = failure.message
+  }
+}
+
+async function deleteRecord(entity, row) {
+  if (saving.value) return
+  const reason = window.prompt('请填写撤回原因。仅未提交、未生效且未被引用的草稿可撤回；已冻结、已入账、已审批的记录请使用冻结、冲销、退回或作废流程。')
+  if (reason === null) return
+  if (!reason.trim()) { error.value = '请填写撤回原因。'; return }
+  if (!window.confirm('确认撤回该记录？业务编号不会回收，审计记录会保留操作人、时间和原内容。')) return
+  saving.value = true
+  error.value = ''
+  try {
+    const targetId = entity === 'staff' ? row.profileId : row.id
+    if (!targetId) throw new Error('缺少记录编号。')
+    await api(`delete/${entity}/${targetId}/`, { reason: reason.trim() })
+    if (entity === 'evidence') await loadEvidence(selected.value)
+    await load()
+    message.value = '记录已撤回或归档，审计记录已保存。'
+  } catch (failure) {
+    error.value = failure.message
+  } finally {
+    saving.value = false
   }
 }
 
@@ -719,15 +835,17 @@ function orgRowLabel(value) {
 }
 
 function organizationMutationFields() {
-  return entityForms[entityAction.value]?.[1] || []
+  const fields = entityForms[entityAction.value]?.[1] || []
+  return numberedEntities[entityAction.value] ? fields.filter(([key]) => !['code', 'employeeCode'].includes(key)) : fields
 }
 
 const businessRoleName = roleKey => roleKey === 'admin' ? '超级管理员' : systemData.value?.roles?.find(item => item.id === roleKey)?.name || roleKey
 
 async function showFragment() {
-  if (!props.active || props.route.hash !== '#allocations') return
+  const hash = props.route.hash
+  if (!props.active || !['#allocations', '#project-planning', '#revenue-evidence', '#operations-view', '#completion-forecast'].includes(hash)) return
   await nextTick()
-  document.getElementById('allocations')?.scrollIntoView({ block: 'start' })
+  document.getElementById(hash.slice(1))?.scrollIntoView({ block: 'start' })
 }
 
 watch(() => props.route.search, (search, previous) => {
@@ -766,7 +884,13 @@ watch([() => props.active, () => props.refresh], async ([active], previous) => {
   <div v-if="error" class="notice role-error" role="alert">{{ error }} <button class="text-button" @click="section === 'reports' ? loadReport(true) : load()">重试</button></div>
   <div v-if="operationMessage" class="notice role-message" role="status">{{ operationMessage }}</div>
   <div v-if="loading && !data && !organization && !systemData && !reportData" class="notice" role="status">正在读取已授权数据…</div>
-  <PageHelp v-if="currentHelp && (data || organization || reportData)" :steps="currentHelp" :terms="helpTerms[section]" :target="'ledger-' + section + '-help'" />
+  <div v-if="currentHelp" class="page-tutorial-bar">
+    <PageHelp :title="tutorialTitle" :active="active" :steps="currentHelp" :anchors="tutorialAnchors" :terms="helpTerms[section]" :target="'ledger-' + section + '-help'" />
+    <template v-if="section === 'costs' && canAccount">
+      <PageHelp title="间接成本分摊" :active="active" :steps="ancillaryHelp.allocation" :anchors="['[data-tutorial=new-allocation]', '[data-tutorial=retry-allocation], [data-tutorial=allocation-evidence]']" />
+      <PageHelp title="项目最终决算" :active="active" :steps="ancillaryHelp.closing" :anchors="['[data-tutorial=final-draft], [data-guide=closing-heading]', '[data-tutorial=final-close], [data-guide=closing-heading]']" />
+    </template>
+  </div>
 
   <Dashboard v-if="section === 'home' && data" :account="account" :data="data" :active="active" :refresh="refresh" :search="route.search" />
 
@@ -774,11 +898,11 @@ watch([() => props.active, () => props.refresh], async ([active], previous) => {
     <section class="surface ledger-panel">
       <h1 class="sr-only">项目管理</h1>
       <div class="report-filters" aria-label="项目筛选">
-        <label>搜索项目<input v-model="search" type="search" placeholder="名称、编号或部门"></label>
+        <label>搜索项目<input v-model="search" type="search" data-guide="project-search" placeholder="名称、编号或部门"></label>
         <button v-if="search" class="button" type="button" @click="search = ''"><RotateCcw :size="14" />重置</button>
       </div>
       <div v-if="admin" class="ledger-toolbar">
-        <button class="button primary" @click="openEntity('project')"><Plus :size="16" />新增项目</button>
+        <button class="button primary" data-tutorial="new-project" @click="openEntity('project')"><Plus :size="16" />新增项目</button>
         <a class="button" href="/organization/?tab=assignments">任职分派</a><a class="button" href="/organization/?tab=stages">阶段与任务</a>
       </div>
       <div class="table-scroll" tabindex="0" role="region" aria-label="项目档案表格"><table>
@@ -793,7 +917,7 @@ watch([() => props.active, () => props.refresh], async ([active], previous) => {
       </table></div>
       <div class="table-footer">共 {{ visibleProjects.length }} 条</div>
     </section>
-    <ProjectPlanning v-if="canAccount" :projects="projectRows" :account="account" />
+    <ProjectPlanning v-if="canAccount" :active="active" :projects="projectRows" :account="account" />
   </template>
 
   <template v-else-if="section === 'budgets' && data">
@@ -801,19 +925,19 @@ watch([() => props.active, () => props.refresh], async ([active], previous) => {
       <h1 class="sr-only">预算管理</h1>
       <div class="report-filters" aria-label="预算筛选">
         <label>搜索预算<input v-model="search" type="search" placeholder="项目编号、版本或说明"></label>
-        <label>版本状态<select v-model="budgetStatus" @change="emit('replace-query', { status: budgetStatus })"><option value="">全部状态</option><option v-for="(label, key) in budgetStates" :key="key" :value="key">{{ label }}</option></select></label>
+        <label>版本状态<select data-tutorial="budget-status" v-model="budgetStatus" @change="emit('replace-query', { status: budgetStatus })"><option value="">全部状态</option><option v-for="(label, key) in budgetStates" :key="key" :value="key">{{ label }}</option></select></label>
         <button v-if="search || budgetStatus" class="button" type="button" @click="search = ''; budgetStatus = ''; emit('replace-query', { status: '' })"><RotateCcw :size="14" />重置</button>
       </div>
       <div class="ledger-toolbar"><a class="button" href="/monthly/">月度预算和决算</a></div>
-      <div v-if="canCreateBudget" class="ledger-toolbar"><button class="button primary" @click="openAction('budget')"><Plus :size="16" />编制新版本</button></div>
+      <div v-if="canCreateBudget" class="ledger-toolbar"><button class="button primary" data-tutorial="total-budget" @click="openAction('budget')"><Plus :size="16" />编制新版本</button></div>
       <div class="table-scroll" tabindex="0" role="region" aria-label="预算版本表格"><table>
         <thead><tr><th>版本</th><th>项目</th><th class="numeric">金额</th><th>调整基线</th><th>冻结时间（北京时间）</th><th>说明</th><th>状态</th><th>操作</th></tr></thead>
         <tbody><tr v-for="row in visibleBudgets" :key="row.id">
-          <td class="code">B-{{ row.id }}</td><td>{{ row.code }}</td><td class="numeric">{{ cash(row.amount) }}</td><td>{{ row.revises ? '修订 B-' + row.revises : row.adjusts ? '冻结基线 B-' + row.adjusts : '—' }}</td><td>{{ dateTime(row.frozenAt) }}</td>
+          <td class="code">B-{{ row.id }}<p v-if="row.withdrawn" class="quiet">已撤回</p></td><td>{{ row.code }}</td><td class="numeric">{{ cash(row.amount) }}</td><td>{{ row.revises ? '修订 B-' + row.revises : row.adjusts ? '冻结基线 B-' + row.adjusts : '—' }}</td><td>{{ dateTime(row.frozenAt) }}</td>
           <td class="text-cell">{{ row.note }}<p v-if="row.returnedReason" class="quiet">原因 {{ row.returnedReason }}</p></td>
-          <td><span class="status" :data-status="budgetStates[budgetState(row)]">{{ budgetStates[budgetState(row)] }}</span></td>
+          <td><span class="status" :data-status="row.withdrawn ? '停用' : budgetStates[budgetState(row)]">{{ row.withdrawn ? '已撤回' : budgetStates[budgetState(row)] }}</span></td>
           <td class="row-actions"><button v-if="row.canEdit" class="button" @click="openAction('edit-budget', row)">编辑草稿</button><button v-if="row.canRevise" class="button" @click="openAction('revise-budget', row)">从此版本修订</button><template v-if="canAccount && row.canReview"><button class="button" @click="openAction('freeze', row)">冻结</button><button class="button" @click="openAction('return-budget', row)">退回</button></template>
-            <a v-if="row.monthly" class="button" :href="'/monthly/?project=' + row.project">查看月度工作</a><button class="button" @click="showHistory('budget', row.id)"><History :size="14" />版本</button></td>
+            <button v-if="row.canDelete" class="button button-quiet" @click="deleteRecord('budget', row)">撤回草稿</button><a v-if="row.monthly" class="button" :href="'/monthly/?project=' + row.project">查看月度工作</a><button class="button" data-tutorial="budget-history" @click="showHistory('budget', row.id)"><History :size="14" />版本</button></td>
         </tr><tr v-if="!visibleBudgets.length"><td colspan="8" class="empty">当前范围内没有预算版本</td></tr></tbody>
       </table></div>
       <div class="table-footer">共 {{ visibleBudgets.length }} 条</div>
@@ -830,7 +954,7 @@ watch([() => props.active, () => props.refresh], async ([active], previous) => {
         <label>开始日期<input v-model="entryFrom" type="date" @change="updateEntryFilters"></label><label>结束日期<input v-model="entryTo" type="date" @change="updateEntryFilters"></label>
         <button v-if="search || queue || entryProject || entryFrom || entryTo" class="button" type="button" @click="resetEntryFilters"><RotateCcw :size="14" />重置</button>
       </div>
-      <div v-if="canCreateEntry" class="ledger-toolbar"><button class="button primary" @click="openAction('entry')"><Plus :size="16" />填报投入</button></div>
+      <div v-if="canCreateEntry" class="ledger-toolbar"><button class="button primary" data-tutorial="new-entry" @click="openAction('entry')"><Plus :size="16" />填报投入</button></div>
       <div class="table-scroll" tabindex="0" role="region" aria-label="工时费用台账表格"><table>
         <thead><tr><th>项目</th><th>人员</th><th>发生日期</th><th>阶段 / 任务</th><th>工作内容</th><th>发生日主部门</th><th class="numeric">工时（分钟）</th><th class="numeric">费用</th><th>项目线</th><th>部门线</th><th>状态</th><th>操作</th></tr></thead>
         <tbody><tr v-for="row in visibleEntries" :key="row.id">
@@ -843,6 +967,7 @@ watch([() => props.active, () => props.refresh], async ([active], previous) => {
             <button v-if="row.coordinate" class="button" @click="openAction('coordinate', row)">协调</button>
             <button v-if="row.post" class="button" @click="openAction('post', row)">入账</button>
             <button v-if="row.confirmOwnership" class="button" @click="openAction('confirm-entry', row)">确认归属</button>
+            <button v-if="row.canDelete" class="button button-quiet" @click="deleteRecord('entry', row)">撤回草稿</button>
             <button class="button" @click="showHistory('entry', row.id)"><History :size="14" />版本</button>
             <details v-if="row.reviewNotes.length"><summary>审核记录</summary><p v-for="(review, i) in row.reviewNotes" :key="i">{{ review.line === 'project_review' ? '项目线' : '部门线' }}：{{ review.decision === 'approved' ? '通过' : '退回' }} {{ review.note }}</p></details>
           </td>
@@ -860,11 +985,11 @@ watch([() => props.active, () => props.refresh], async ([active], previous) => {
         <label>成本类别<select v-model="costKind" data-guide="cost-filter" @change="emit('replace-query', { cost: costKind })"><option value="">全部类别</option><option v-for="(label, key) in costKinds" :key="key" :value="key">{{ label }}</option></select></label>
         <button v-if="search || costKind" class="button" type="button" @click="search = ''; costKind = ''; emit('replace-query', { cost: '' })"><RotateCcw :size="14" />重置</button>
       </div>
-      <div class="ledger-toolbar"><h2>已入账成本</h2><button v-if="canAccount" class="button primary" @click="openAction('allocate')"><Plus :size="16" />分摊间接成本</button></div>
+      <div class="ledger-toolbar"><h2>已入账成本</h2><button v-if="canAccount" class="button primary" data-tutorial="new-allocation" @click="openAction('allocate')"><Plus :size="16" />分摊间接成本</button></div>
       <div class="table-scroll" tabindex="0" role="region" aria-label="已入账成本表格"><table>
         <thead><tr><th>项目</th><th>成本类别</th><th>发生日期</th><th class="numeric">金额</th><th>来源</th><th>操作</th></tr></thead>
         <tbody><tr v-for="row in visibleCosts" :key="row.id">
-          <td class="code">{{ row.project__code }}</td><td>{{ costKinds[row.kind] }}</td><td>{{ row.occurred_on || '—' }}</td><td class="numeric">{{ cash(row.amount) }}</td>
+          <td class="code">{{ row.project__code }}<br><small>成本 #{{ row.id }}</small></td><td>{{ costKinds[row.kind] }}</td><td>{{ row.occurred_on || '—' }}</td><td class="numeric">{{ cash(row.amount) }}</td>
           <td>{{ row.entry_id ? '投入 #' + row.entry_id : '分摊 #' + row.allocation_id }}</td>
           <td class="row-actions"><button class="button" @click="showHistory('cost', row.id)"><History :size="14" />依据</button></td>
         </tr><tr v-if="!visibleCosts.length"><td colspan="6" class="empty">当前范围内没有已入账成本</td></tr></tbody>
@@ -878,18 +1003,18 @@ watch([() => props.active, () => props.refresh], async ([active], previous) => {
         <tbody><tr v-for="row in data.allocations" :key="row.id">
           <td class="code">{{ row.reference }}</td><td>{{ row.department }}</td><td class="numeric">{{ cash(row.amount) }}</td><td>{{ row.start }} 至 {{ row.end }}</td><td>{{ optionLabel(allocationMethods, row.method) }}</td>
           <td><span class="status" :data-status="row.status === 'pending' ? '待分摊' : '已入账'">{{ row.status === 'pending' ? '待分摊' : '已入账' }}</span></td>
-          <td class="row-actions"><button v-if="row.status === 'pending'" class="button" @click="openAction('allocate', row)">重新分摊</button><button class="button" @click="showHistory('allocation', row.id)"><History :size="14" />依据</button></td>
+          <td class="row-actions"><button v-if="row.status === 'pending'" class="button" data-tutorial="retry-allocation" @click="openAction('allocate', row)">重新分摊</button><button v-if="row.canDelete" class="button button-quiet" @click="deleteRecord('allocation', row)">撤回草稿</button><button class="button" data-tutorial="allocation-evidence" @click="showHistory('allocation', row.id)"><History :size="14" />依据</button></td>
         </tr><tr v-if="!data.allocations?.length"><td colspan="7" class="empty">当前公司没有分摊批次</td></tr></tbody>
       </table></div>
     </section>
     <section v-if="data.projects?.some(row => 'total' in row)" class="surface ledger-panel">
-      <div class="section-heading"><h2>项目决算</h2><a v-if="account.reports.includes('final')" href="/final-accounts/">查看决算报表 <ArrowUpRight :size="15" /></a></div>
-      <div class="table-scroll" tabindex="0" role="region" aria-label="项目决算表格"><table>
+      <div class="section-heading"><h2 data-guide="closing-heading">项目决算</h2><a v-if="account.reports.includes('final')" href="/final-accounts/">查看决算报表 <ArrowUpRight :size="15" /></a></div>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="项目决算表格" data-tutorial="closing-table"><table>
         <thead><tr><th>项目</th><th class="numeric">冻结预算</th><th class="numeric">已入账成本</th><th class="numeric">预填写决算</th><th class="numeric">决算差异</th><th>状态</th><th>操作</th></tr></thead>
         <tbody><tr v-for="row in data.projects.filter(item => 'total' in item)" :key="row.id">
           <td>{{ row.code }} {{ row.name }}</td><td class="numeric">{{ cash(row.baseline) }}</td><td class="numeric">{{ cash(row.total) }}</td><td class="numeric">{{ cash(row.finalDraft?.amount) }}</td><td class="numeric">{{ cash(row.final?.difference) }}</td>
           <td><span class="status" :data-status="row.final ? '已决算' : row.finalDraft ? '预填写' : row.baseline == null ? '预算未冻结' : '执行中'">{{ row.final ? '已决算' : row.finalDraft ? '预填写待最终确认' : row.baseline == null ? '预算未冻结' : '执行中' }}</span></td>
-          <td class="row-actions"><template v-if="canAccount && !row.final && row.baseline != null && row.ownershipConfirmed"><button class="button" @click="openAction('final-draft', row)">{{ row.finalDraft ? '更新预填写' : '预填写' }}</button><button v-if="row.finalDraft" class="button" @click="openAction('close', row)"><Check :size="14" />最终确认</button></template><button v-if="row.final" class="button" @click="showHistory('final', row.final.id)"><History :size="14" />依据</button></td>
+          <td class="row-actions"><template v-if="canAccount && !row.final && row.baseline != null && row.ownershipConfirmed"><button class="button" data-tutorial="final-draft" @click="openAction('final-draft', row)">{{ row.finalDraft ? '更新预填写' : '预填写' }}</button><button v-if="row.finalDraft" class="button" data-tutorial="final-close" @click="openAction('close', row)"><Check :size="14" />最终确认</button></template><button v-if="canAccount && row.finalDraft && !row.final && row.finalDraft.id" class="button button-quiet" @click="deleteRecord('final-draft', { id: row.finalDraft.id })">撤回预填写</button><button v-if="row.final" class="button" @click="showHistory('final', row.final.id)"><History :size="14" />依据</button></td>
         </tr></tbody>
       </table></div>
     </section>
@@ -912,7 +1037,7 @@ watch([() => props.active, () => props.refresh], async ([active], previous) => {
         <div class="filter-actions"><button data-guide="report-apply" class="button primary" type="submit" :disabled="loading"><Search :size="15" />应用筛选</button><button class="button" type="button" :disabled="loading || !reportQuery()" @click="resetReport"><RotateCcw :size="14" />重置</button></div>
       </form>
       <div class="ledger-toolbar">
-        <button class="button" type="button" :disabled="!appliedReport || appliedReport.query !== reportQuery()" @click="exportReport"><Download :size="15" />导出全量 CSV</button>
+        <button class="button" type="button" :disabled="!appliedReport || appliedReport.query !== reportQuery()" data-tutorial="report-export" @click="exportReport"><Download :size="15" />导出全量 CSV</button>
         <div v-if="reportData" class="report-totals" aria-label="报表合计"><div v-for="(value, key) in reportData.totals" :key="key"><span>{{ columnLabels[key] || key }}</span><strong>{{ key === 'hours' ? value : cash(value) }}</strong></div></div>
       </div>
       <p v-if="reportData?.laborBreakdownRestricted" class="quiet" role="note">包含可识别个人成本的范围，实际成本金额受逐人金额权限限制。</p>
@@ -948,13 +1073,13 @@ watch([() => props.active, () => props.refresh], async ([active], previous) => {
     <section class="surface ledger-panel">
       <h1 class="sr-only">组织管理</h1>
       <div class="category-bar" role="group" aria-label="组织管理分类">
-        <button v-for="[key, label] in orgTabs" :key="key" class="category-button" type="button" :aria-pressed="orgTab === key" @click="selectOrgTab(key)">{{ label }}</button>
+        <button v-for="[key, label] in orgTabs" :key="key" class="category-button" type="button" :aria-pressed="orgTab === key" data-guide="org-tab" @click="selectOrgTab(key)">{{ label }}</button>
       </div>
-      <div class="report-filters"><label>搜索{{ selectedTab[1] }}<input v-model="orgSearch" type="search" placeholder="搜索记录"></label>
+      <div class="report-filters"><label>搜索{{ selectedTab[1] }}<input data-tutorial="org-search" v-model="orgSearch" type="search" placeholder="搜索记录"></label>
         <button v-if="orgSearch" class="button" type="button" @click="orgSearch = ''"><RotateCcw :size="14" />重置</button>
       </div>
       <div v-if="canEditTab || admin && orgTab === 'staff'" class="ledger-toolbar">
-        <button v-if="canEditTab" class="button primary" @click="openEntity(selectedTab[2])"><Plus :size="15" />新增{{ selectedTab[1] }}</button>
+        <button v-if="canEditTab" class="button primary" data-tutorial="org-new" @click="openEntity(selectedTab[2])"><Plus :size="15" />新增{{ selectedTab[1] }}</button>
         <a v-if="admin && orgTab === 'staff'" class="button" :href="staffAdminUrl">登录账号 <ArrowUpRight :size="15" /></a>
       </div>
       <div class="table-scroll" tabindex="0" role="region" :aria-label="selectedTab[1] + '表格'"><table>
@@ -965,6 +1090,7 @@ watch([() => props.active, () => props.refresh], async ([active], previous) => {
           <template v-else>{{ orgCell(row, key) }}</template>
         </td><td v-if="canEditTab || orgTab === 'rates'" class="row-actions">
           <button v-if="canEditTab && orgTab !== 'rates' && !(orgTab === 'departments' && row.legacy) && !(orgTab === 'projects' && row.closed && row.ownershipConfirmed)" class="button" @click="openEntity(selectedTab[2], row)"><Pencil :size="14" />维护</button>
+          <button v-if="deleteableForRole(selectedTab[2]) && !(orgTab === 'projects' && row.closed) && !(orgTab === 'departments' && row.legacy)" class="button button-quiet" @click="deleteRecord(selectedTab[2], row)">撤回草稿</button>
           <button v-if="orgTab === 'rates' || orgTab === 'allocationRules'" class="button" @click="showHistory(orgTab === 'rates' ? 'rate' : 'allocation_rule', row.id)"><History :size="14" />版本</button>
           <button v-if="admin && ['departmentScopes', 'managementScopes'].includes(orgTab)" class="button" @click="revokeScope(orgTab, row)">撤销</button>
         </td></tr><tr v-if="!orgRows.length"><td :colspan="selectedTab[3].length + Number(canEditTab || orgTab === 'rates')" class="empty">当前范围内暂无记录</td></tr></tbody>
@@ -976,8 +1102,8 @@ watch([() => props.active, () => props.refresh], async ([active], previous) => {
   <template v-else-if="section === 'system' && systemData">
     <h1 class="sr-only">系统管理</h1>
     <section class="surface ledger-panel">
-      <div class="section-heading"><h2>系统账号和业务角色</h2><a class="button" :href="staffAdminUrl">维护账号 <ArrowUpRight :size="15" /></a></div>
-      <div class="table-scroll" tabindex="0" role="region" aria-label="系统账号表格"><table>
+      <div class="section-heading"><h2 data-guide="system-users-heading">系统账号和业务角色</h2><a class="button" :href="staffAdminUrl">维护账号 <ArrowUpRight :size="15" /></a></div>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="系统账号表格" data-tutorial="system-users"><table>
         <thead><tr><th>登录账号</th><th>姓名</th><th>业务角色</th><th>所属公司</th><th>状态</th><th>账号管理</th></tr></thead>
         <tbody><tr v-for="user in systemData.users" :key="user.id">
           <td class="code">{{ user.username }}</td><td>{{ user.name }}</td><td>{{ user.superuser ? '系统管理员' : user.role ? businessRoleName(user.role) : '未配置' }}</td><td>{{ user.company || '—' }}</td>
@@ -1006,12 +1132,12 @@ watch([() => props.active, () => props.refresh], async ([active], previous) => {
       <dl class="approval-policy"><dt>项目线</dt><dd>{{ systemData.approval.projectLine }}</dd><dt>部门线</dt><dd>{{ systemData.approval.departmentLine }}</dd><dt>自审限制</dt><dd>{{ systemData.approval.selfReviewForbidden ? '启用' : '关闭' }}</dd><dt>双线审批</dt><dd>{{ systemData.approval.bothLinesRequired ? '必需' : '关闭' }}</dd></dl>
       <label class="parameter-toggle"><input type="checkbox" :checked="systemData.approval.delegateEnabled" @change="updateDelegatePolicy">允许有效期内的项目代理人承担项目线审批</label>
       <form class="report-filters" @submit.prevent="saveWarningPercent"><label>预算预警执行比例（%）<input v-model.number="warningPercent" type="number" min="1" max="100" step="1" required></label><button class="button primary" type="submit">保存预警参数</button></form>
-      <form class="report-filters" @submit.prevent="saveMarginPercent"><label>月度预算毛利率警戒线（%，留空停用）<input v-model="marginPercent" type="number" min="0" max="100" step="1"></label><button class="button primary" type="submit">保存毛利率警戒线</button></form>
+      <form class="report-filters" @submit.prevent="saveMarginPercent"><label>月度预算毛利率警戒线（%，留空停用）<input v-model="marginPercent" data-guide="system-settings" type="number" min="0" max="100" step="1"></label><button class="button primary" type="submit">保存毛利率警戒线</button></form>
       <div class="table-scroll" tabindex="0" role="region" aria-label="系统参数表格"><table><thead><tr><th>参数</th><th>值</th><th>更新于（北京时间）</th></tr></thead><tbody><tr v-for="item in systemData.parameters" :key="item.key"><td>{{ item.label }}</td><td>{{ orgRowLabel(item.value) }}</td><td>{{ dateTime(item.updated_at) }}</td></tr></tbody></table></div>
     </section>
     <section class="surface ledger-panel">
       <div class="section-heading"><h2>操作日志</h2></div>
-      <form class="report-filters" @submit.prevent="filterLogs()"><label>动作<input v-model="systemFilters.action" placeholder="例如 export"></label><label>对象<input v-model="systemFilters.target" placeholder="例如 entry:"></label><button class="button primary" type="submit"><Search :size="15" />查询日志</button></form>
+      <form class="report-filters" @submit.prevent="filterLogs()"><label>动作<input v-model="systemFilters.action" data-tutorial="system-log" placeholder="例如 export"></label><label>对象<input v-model="systemFilters.target" placeholder="例如 entry:"></label><button class="button primary" type="submit"><Search :size="15" />查询日志</button></form>
       <div class="table-scroll" tabindex="0" role="region" aria-label="操作日志表格"><table><thead><tr><th>时间（北京时间）</th><th>操作人</th><th>动作</th><th>对象</th><th>详情</th></tr></thead><tbody>
         <tr v-for="item in systemData.logs" :key="item.id"><td>{{ dateTime(item.createdAt) }}</td><td>{{ item.actor }}</td><td>{{ item.action }}</td><td>{{ item.target }}</td><td><pre>{{ JSON.stringify(item.details, null, 2) }}</pre></td></tr>
         <tr v-if="!systemData.logs.length"><td class="empty" colspan="5">当前筛选范围内没有日志</td></tr>
@@ -1024,7 +1150,12 @@ watch([() => props.active, () => props.refresh], async ([active], previous) => {
 
   <dialog ref="dialog" class="detail role-dialog" :aria-labelledby="uid + '-action-title'" @cancel.prevent="closeAction">
     <button type="button" class="icon-button dialog-close" aria-label="关闭操作" :disabled="saving" @click="closeAction"><X :size="19" /></button>
-    <template v-if="current"><h2 :id="uid + '-action-title'">{{ actionTitle(current.action) }}</h2><form class="role-form"
+    <template v-if="current"><h2 :id="uid + '-action-title'">{{ actionTitle(current.action) }}</h2>
+    <p v-if="['budget', 'revise-budget', 'entry', 'allocate'].includes(current.action)" class="field-hint">
+      {{ current.action === 'allocate' ? '分摊单号' : '记录编号' }} · {{ current.action === 'allocate' && current.row ? current.row.reference : current.action === 'allocate' ? '系统自动生成（升序发放）' : '系统自动生成' }}
+    </p>
+    <PageHelp v-if="actionHelpSteps" :title="actionTitle(current.action)" :active="active" :steps="actionHelpSteps" :anchors="actionHelpAnchors" />
+    <form class="role-form"
       @input="actionDirty = true" @change="actionDirty = true" @submit.prevent="runAction(current.action, current.row)">
       <label v-if="['budget', 'entry'].includes(current.action)">项目<select v-model="values.project" required @change="values.stage = ''; values.task = ''; values.expense_category = ''"><option v-for="item in projectRows.filter(x => current.action === 'budget' ? x.canBudget : x.canEnter)" :key="item.id" :value="item.id">{{ item.code }} {{ item.name }}</option></select></label>
       <label v-if="['close', 'final-draft'].includes(current.action)">项目<span>{{ current.row?.code }} {{ current.row?.name }}</span></label>
@@ -1039,7 +1170,7 @@ watch([() => props.active, () => props.refresh], async ([active], previous) => {
       <p v-if="current.action === 'close'">最终确认将固化已保存的预填写快照并锁定项目财务记录。</p>
       <p v-if="current.action === 'confirm-entry'">根据 {{ current.row.author }} 在 {{ current.row.day }} 的有效任职确认主部门。</p>
       <p v-if="catalogLoading && ['entry', 'revise'].includes(current.action)" role="status">正在读取项目阶段、任务和费用类别…</p>
-      <label v-for="[key, label, type] in actionFields(current.action)" :key="key">{{ label }}
+      <label v-for="[key, label, type] in actionFields(current.action)" :key="key" :data-tutorial="'action-' + key">{{ label }}
         <select v-if="type === 'stageChoice'" v-model="values[key]" required @change="values.task = ''"><option v-for="item in stages" :key="item" :value="item">{{ item }}</option></select>
         <select v-else-if="type === 'taskChoice' && tasks.length" v-model="values[key]" required><option value="">请选择</option><option v-for="item in tasks" :key="item.id" :value="item.name">{{ item.name }}</option></select>
         <input v-else-if="type === 'taskChoice'" v-model="values[key]" required maxlength="120">
@@ -1067,8 +1198,13 @@ watch([() => props.active, () => props.refresh], async ([active], previous) => {
     <button type="button" class="icon-button dialog-close" aria-label="关闭表单" :disabled="entitySaving" @click="closeEntity"><X :size="19" /></button>
     <h2 :id="uid + '-entity-title'">{{ entityValues.id ? '维护' : '新增' }}{{ entityForms[entityAction]?.[0] }}</h2>
     <p v-if="entityAction === 'project'" class="field-hint">{{ entityValues.id ? '修改项目档案或分派。已有项目的公司保持原值，已最终决算的项目仅在待确认历史归属时可补公司与部门。' : '用于建立项目档案和分派。请先确认公司、主责部门和负责人。合同和起止日期由有权人员在 Django 管理后台补齐。' }}</p>
+    <p v-if="numberedEntities[entityAction] || ['stage', 'task'].includes(entityAction)" class="field-hint">
+      {{ numberedEntities[entityAction] || '系统记录号' }} · {{ entityValues.code || entityValues.employeeCode ||
+        (numberedEntities[entityAction] ? entityValues.id && entityAction !== 'staff' ? '无编号' : '系统自动生成（升序发放）' : entityValues.id ? '#' + entityValues.id : '系统自动生成') }}
+    </p>
+    <PageHelp v-if="entityAction === 'project'" title="项目档案表单" :active="active" :steps="pageHelp.newProject" :anchors="['[data-tutorial=entity-name]', '[data-tutorial=entity-lead]', '[data-tutorial=entity-archived]']" />
     <form class="role-form" @input="entityDirty = true" @change="entityDirty = true" @submit.prevent="saveEntity">
-      <label v-for="[key, label, type] in organizationMutationFields()" :key="key">{{ label }}
+      <label v-for="[key, label, type] in organizationMutationFields()" :key="key" :data-tutorial="'entity-' + key">{{ label }}
         <select v-if="selectTypes.has(type.replace(/Optional$/, ''))" v-model="entityValues[key]" :multiple="type.endsWith('Multi')" :required="!type.endsWith('Optional') && !type.endsWith('Multi')" :disabled="(key === 'user' && Boolean(entityValues.id)) || (entityAction === 'project' && key === 'company' && Boolean(entityValues.id && entityValues.company))" @change="selectEntityField(key, $event.target.value)">
           <option v-if="!type.endsWith('Multi')" value="">{{ type.endsWith('Optional') ? '未选择' : '请选择' }}</option><option v-for="[id, labelText] in entityOptions(type.replace(/Optional$/, ''))" :key="id" :value="id" :disabled="entityAction === 'project' && key === 'alternate' && id === entityValues.lead">{{ labelText }}</option>
         </select>
@@ -1085,7 +1221,7 @@ watch([() => props.active, () => props.refresh], async ([active], previous) => {
         <legend>受益权重</legend><label v-for="item in projectsForPool(entityValues.department).filter(row => !entityValues.beneficiaries.length || entityValues.beneficiaries.includes(row.id))" :key="item.id">{{ item.code }} {{ item.name }}<input v-model="entityValues.weights[item.id]" type="number" min="0" step="0.00000001"></label>
       </fieldset>
       <p v-if="entityError" class="role-error" role="alert">{{ entityError }}</p>
-      <div class="dialog-actions"><button class="button" type="button" :disabled="entitySaving" @click="closeEntity">取消</button><button class="button primary" type="submit" :disabled="entitySaving">{{ entitySaving ? '保存中…' : '保存' }}</button></div>
+      <div class="dialog-actions"><button v-if="deletableDraft && admin" class="button button-quiet" type="button" :disabled="entitySaving" @click="deleteEntity">撤回草稿</button><button class="button" type="button" :disabled="entitySaving" @click="closeEntity">取消</button><button class="button primary" type="submit" :disabled="entitySaving">{{ entitySaving ? '保存中…' : '保存' }}</button></div>
     </form>
   </dialog>
 

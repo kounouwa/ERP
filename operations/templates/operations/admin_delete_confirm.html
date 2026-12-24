@@ -1,0 +1,14 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<div id="content-main">
+  <h1>撤回或归档 {{ opts.verbose_name }}</h1>
+  <p>对象：{{ subtitle }}</p>
+  <p>本操作会通过业务删除服务校验权限、资源范围和关联状态，并记录操作人、时间、原因和删除前快照。</p>
+  <form method="post">{% csrf_token %}
+    <label for="delete_reason">撤回原因（必填，最多 255 字）</label>
+    <textarea id="delete_reason" name="delete_reason" rows="3" maxlength="255" required></textarea>
+    <p><button type="submit" class="default">确认撤回或归档</button>
+       <a class="button" href="../">返回</a></p>
+  </form>
+</div>
+{% endblock %}

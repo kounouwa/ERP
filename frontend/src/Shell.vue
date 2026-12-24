@@ -28,7 +28,7 @@ const userMenu = ref(null)
 const tabBar = ref(null)
 const companyName = ref('')
 const home = { id: 'home', page: 'home', label: homeLabel, href: '/', search: '', hash: '' }
-const adminUrl = import.meta.env.VITE_ERP_ADMIN_URL || 'http://127.0.0.1:8010/admin/'
+const adminUrl = import.meta.env.VITE_ERP_ADMIN_URL || new URL('/admin/', location.origin).href
 const sessionSignal = 'erp-session-change'
 const mobile = window.matchMedia('(max-width: 760px)')
 const scope = computed(() => accountScope(account.value))
@@ -152,7 +152,6 @@ function signIn(user) {
   sessionRevision++
   sessionRequest = null
   authError.value = ''
-  try { sessionStorage.removeItem('erp-guide-shown:' + user.username) } catch { /* Guide outcomes are retained by the server. */ }
   applyAccount(user)
   announceSessionChange()
 }
@@ -345,12 +344,12 @@ onUnmounted(() => {
         <div class="header-tools">
           <a v-if="showReviews" class="icon-button header-optional" href="/timesheets/?queue=review" aria-label="审批待办" title="审批待办"><Bell :size="18" /></a>
           <a v-if="account" class="icon-button header-optional" href="/contact/" title="联系支持" aria-label="联系支持"><CircleHelp :size="18" /></a>
-          <UsageGuide v-if="account" :key="scope" :account="account" :route="route" :navigate="moveTo" :can-navigate="guideCanNavigate" />
           <details v-if="account" ref="userMenu" class="user-menu" @keydown.esc.stop="userMenu.open = false; userMenu.querySelector('summary').focus()">
             <summary data-guide="account-menu" :title="account.name + ' · ' + account.roleLabel"><span class="avatar"><UserRound :size="16" /></span>
               <span class="user-name">{{ account.name }}</span><ChevronDown class="user-chevron" :size="14" /></summary>
             <div class="user-options">
               <div class="user-details"><strong>{{ account.name }}</strong><span>{{ account.roleLabel }}</span><span v-if="company">{{ company }}</span></div>
+              <div id="user-guide-entry"></div>
               <a href="/guide/">使用教程</a>
               <a v-if="showReviews" href="/timesheets/?queue=review"><Bell :size="16" />审批待办</a>
               <a v-if="account.superuser" :href="adminUrl"><ShieldCheck :size="16" />管理后台</a>
@@ -358,6 +357,7 @@ onUnmounted(() => {
               <button type="button" :disabled="signingOut" @click="signOut"><LogOut :size="16" />退出登录</button>
             </div>
           </details>
+          <UsageGuide v-if="account" :key="scope" :account="account" :route="route" :navigate="moveTo" :can-navigate="guideCanNavigate" />
           <button v-if="account" class="header-signout" type="button" :disabled="signingOut" @click="signOut"><LogOut :size="16" />退出登录</button>
         </div>
       </div>
@@ -389,7 +389,7 @@ onUnmounted(() => {
             <h1>当前角色无此页面权限</h1><a class="button primary" href="/">返回{{ homeLabel }}</a>
           </div>
           <div v-for="tab in mountedTabs" v-show="route?.allowed && route.id === tab.id" :key="scope + tab.id" class="workspace-view">
-            <Contact v-if="tab.page === 'contact'" :ref="view => bindView(tab.id, view)" />
+            <Contact v-if="tab.page === 'contact'" :active="route?.id === tab.id" :ref="view => bindView(tab.id, view)" />
             <MonthlyWorkbench v-else-if="tab.page === 'monthly'" :ref="view => bindView(tab.id, view)"
               :route="tab" :account="account" :active="route?.allowed && route.id === tab.id" :refresh="refresh" />
             <RoleLedger v-else :ref="view => bindView(tab.id, view)" :route="tab.id === 'home' && route?.id === 'home' ? route : tab" :account="account" :admin-url="adminUrl"

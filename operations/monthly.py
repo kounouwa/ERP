@@ -115,9 +115,9 @@ def project_ready(project):
 
 def budget_state(project):
     frozen = project.budgets.filter(frozen=True).order_by('-pk').first()
-    draft = (project.budgets.filter(frozen=False, returned_reason='', lines__isnull=False)
+    draft = (project.budgets.filter(frozen=False, returned_reason='', withdrawn=False, lines__isnull=False)
              .filter(pk__gt=frozen.pk if frozen else 0).distinct().order_by('-pk').first())
-    latest_return = (project.budgets.filter(frozen=False, lines__isnull=False)
+    latest_return = (project.budgets.filter(frozen=False, withdrawn=False, lines__isnull=False)
                      .exclude(returned_reason='').filter(pk__gt=frozen.pk if frozen else 0).distinct()
                      .order_by('-pk').first())
     if latest_return and draft and latest_return.pk < draft.pk:
@@ -183,10 +183,11 @@ def month_actual(project, profile, month):
                   .order_by('pk').values_list('id', 'amount'))
     corrections = list(RevenueCorrection.objects.filter(recognition__evidence__project=project,
                         corrected_on__range=(month, end)).order_by('pk').values_list('id', 'amount'))
-    pending = list(project.entries.filter(day__range=(month, end), posted=False).order_by('pk')
+    pending = list(project.entries.filter(day__range=(month, end), posted=False, withdrawn=False).order_by('pk')
                    .values_list('id', 'project_review', 'resource_review', 'ownership_confirmed'))
     undated = list(project.costs.filter(occurred_on__isnull=True).order_by('pk').values_list('id', flat=True))
-    evidence = RevenueEvidence.objects.filter(project=project, expected_on__lte=end)
+    evidence = RevenueEvidence.objects.filter(project=project, expected_on__lte=end,
+                                               withdrawal__isnull=True)
     pending_revenue = []
     for item in evidence.prefetch_related('recognitions').order_by('pk'):
         if sum((r.amount for r in item.recognitions.all() if r.recognized_on <= end), ZERO) < item.amount:
@@ -276,7 +277,9 @@ def lead_name(project, day):
 
 def project_data(project):
     return {'id': project.pk, 'code': project.code, 'name': project.name, 'contract': project.contract_amount,
-            'lead': lead_name(project, timezone.localdate()), 'start': project.starts_on, 'end': project.ends_on}
+            'lead': lead_name(project, timezone.localdate()), 'start': project.starts_on, 'end': project.ends_on,
+            'plannedCost': project.planned_cost, 'projectType': project.get_project_type_display(),
+            'revenueMethod': project.get_revenue_method_display()}
 
 
 def make_version(project, user, month, action, note, basis):

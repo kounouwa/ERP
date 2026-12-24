@@ -4,7 +4,7 @@ import { api } from '../erp-api'
 import { pageHelp, terms } from '../business-help'
 import PageHelp from '../PageHelp.vue'
 
-const props = defineProps({ projects: Array, account: Object })
+const props = defineProps({ projects: Array, account: Object, active: Boolean })
 const projectId = ref('')
 const detail = ref(null)
 const milestones = ref([])
@@ -88,9 +88,10 @@ async function savePlans() {
 </script>
 
 <template>
-  <section v-if="editableProjects.length" class="surface ledger-panel planning-panel">
-    <div class="section-heading"><div><h2>项目计划维护</h2><p>财务可维护项目成本计划及合同里程碑</p></div><label>计划归属项目<select v-model="projectId" :disabled="saving"><option v-for="item in editableProjects" :key="item.id" :value="String(item.id)">{{ item.code }} · {{ item.name }}</option></select></label></div>
-    <PageHelp :steps="pageHelp.planning" :terms="[terms.actual, terms.allocation]" />
+  <section id="project-planning" class="surface ledger-panel planning-panel">
+    <div class="section-heading"><div><h2>项目计划维护</h2><p>财务可维护项目成本计划及合同里程碑</p></div><label v-if="editableProjects.length">计划归属项目<select data-tutorial="planning-project" v-model="projectId" :disabled="saving"><option v-for="item in editableProjects" :key="item.id" :value="String(item.id)">{{ item.code }} · {{ item.name }}</option></select></label></div>
+    <PageHelp title="项目计划维护" :active="active" :steps="pageHelp.planning" :terms="[terms.actual, terms.allocation]" :anchors="['[data-tutorial=planning-project]', '[data-tutorial=planning-month-input], [data-tutorial=planning-month]']" />
+    <p v-if="!editableProjects.length" role="status">当前没有可维护项目。先核对项目归属、负责人和授权范围。</p>
     <p v-if="error" class="role-error" role="alert">{{ error }}</p>
     <p v-if="result" role="status">{{ result }}</p>
     <template v-if="detail">
@@ -99,9 +100,9 @@ async function savePlans() {
         <p class="field-hint">名称、日期、正金额必填。金额合计等于合同额；权重合计填 0% 或 100%。</p>
         <div class="planning-table-scroll" tabindex="0" role="region" aria-label="里程碑表格"><table><thead><tr><th>名称</th><th>日期</th><th>金额（元）</th><th>权重（%）</th><th>进度（%）</th><th>凭据</th><th>操作</th></tr></thead><tbody><tr v-for="(row, index) in milestones" :key="row.id || 'new-' + index"><td><input v-model="row.name" :aria-label="'里程碑名称 ' + (index + 1)" maxlength="120" :disabled="!detail.canEdit"></td><td><input v-model="row.due_on" :aria-label="'里程碑日期 ' + (index + 1)" type="date" :min="detail.project.start" :max="detail.project.end" :disabled="!detail.canEdit"></td><td><input v-model="row.amount" :aria-label="'里程碑金额（元） ' + (index + 1)" type="number" min="0.01" step="0.01" :disabled="!detail.canEdit"></td><td><input v-model="row.weight" :aria-label="'里程碑权重（%） ' + (index + 1)" type="number" min="0" max="100" step="0.0001" :disabled="!detail.canEdit"></td><td><input v-model="row.progress" :aria-label="'里程碑进度（%） ' + (index + 1)" type="number" min="0" max="100" step="0.01" :disabled="!detail.canEdit"></td><td><input v-model="row.evidence" :aria-label="'里程碑凭据 ' + (index + 1)" maxlength="255" :disabled="!detail.canEdit"></td><td><button v-if="detail.canEdit" class="button button-quiet" @click="milestones.splice(index, 1)">移除</button></td></tr><tr v-if="!milestones.length"><td colspan="7">暂无里程碑</td></tr></tbody></table></div>
       </section>
-      <section class="planning-section"><div class="section-heading"><h3>未来月成本计划</h3><div><button v-if="detail.canEdit" class="button" @click="addPlan">新增月份</button><button v-if="detail.canEdit" class="button primary" :disabled="saving" @click="savePlans">保存月计划</button></div></div>
+      <section class="planning-section"><div class="section-heading"><h3>未来月成本计划</h3><div><button v-if="detail.canEdit" class="button" data-tutorial="planning-month" @click="addPlan">新增月份</button><button v-if="detail.canEdit" class="button primary" :disabled="saving" @click="savePlans">保存月计划</button></div></div>
         <p class="field-hint">每月一行，选择项目周期内的月份。各项为非负金额，最多两位小数，每月合计须为 10,000–50,000 元。</p>
-        <div class="planning-table-scroll" tabindex="0" role="region" aria-label="月成本计划表格"><table><thead><tr><th>月份</th><th>人工（元）</th><th>直接费用（元）</th><th>分摊（元）</th><th>合计（元）</th><th>操作</th></tr></thead><tbody><tr v-for="(row, index) in plans" :key="row.id || 'new-' + index"><td><input :value="row.month.slice(0, 7)" :aria-label="'计划月份 ' + (index + 1)" type="month" :min="detail.project.start?.slice(0, 7)" :max="detail.project.end?.slice(0, 7)" :disabled="!detail.canEdit" @input="row.month = $event.target.value ? $event.target.value + '-01' : ''"></td><td><input v-model="row.labor_cost" :aria-label="'人工（元） ' + (index + 1)" type="number" min="0" step="0.01" :disabled="!detail.canEdit"></td><td><input v-model="row.direct_cost" :aria-label="'直接费用（元） ' + (index + 1)" type="number" min="0" step="0.01" :disabled="!detail.canEdit"></td><td><input v-model="row.allocated_cost" :aria-label="'分摊（元） ' + (index + 1)" type="number" min="0" step="0.01" :disabled="!detail.canEdit"></td><td>{{ (Number(row.labor_cost || 0) + Number(row.direct_cost || 0) + Number(row.allocated_cost || 0)).toFixed(2) }}</td><td><button v-if="detail.canEdit" class="button button-quiet" @click="plans.splice(index, 1)">移除</button></td></tr><tr v-if="!plans.length"><td colspan="6">暂无未入账月份计划</td></tr></tbody></table></div>
+        <div class="planning-table-scroll" tabindex="0" role="region" aria-label="月成本计划表格"><table><thead><tr><th>月份</th><th>人工（元）</th><th>直接费用（元）</th><th>分摊（元）</th><th>合计（元）</th><th>操作</th></tr></thead><tbody><tr v-for="(row, index) in plans" :key="row.id || 'new-' + index"><td><input data-tutorial="planning-month-input" :value="row.month.slice(0, 7)" :aria-label="'计划月份 ' + (index + 1)" type="month" :min="detail.project.start?.slice(0, 7)" :max="detail.project.end?.slice(0, 7)" :disabled="!detail.canEdit" @input="row.month = $event.target.value ? $event.target.value + '-01' : ''"></td><td><input v-model="row.labor_cost" :aria-label="'人工（元） ' + (index + 1)" type="number" min="0" step="0.01" :disabled="!detail.canEdit"></td><td><input v-model="row.direct_cost" :aria-label="'直接费用（元） ' + (index + 1)" type="number" min="0" step="0.01" :disabled="!detail.canEdit"></td><td><input v-model="row.allocated_cost" :aria-label="'分摊（元） ' + (index + 1)" type="number" min="0" step="0.01" :disabled="!detail.canEdit"></td><td>{{ (Number(row.labor_cost || 0) + Number(row.direct_cost || 0) + Number(row.allocated_cost || 0)).toFixed(2) }}</td><td><button v-if="detail.canEdit" class="button button-quiet" @click="plans.splice(index, 1)">移除</button></td></tr><tr v-if="!plans.length"><td colspan="6">暂无未入账月份计划</td></tr></tbody></table></div>
       </section>
       <p v-if="!detail.canEdit" class="quiet">该项目已经最终决算，计划记录为只读。</p>
     </template>

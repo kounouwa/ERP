@@ -1,4 +1,5 @@
 import './tutorial.css'
+import { endSpotlight, renderSpotlight, startSpotlight } from './spotlight'
 
 const searchInputs = [...document.querySelectorAll('#guide-search, #guide-search-mobile')]
 const sections = [...document.querySelectorAll('[data-guide-section]')]
@@ -78,5 +79,38 @@ Promise.all([
     status.innerHTML = '<span class="download-orbit" aria-hidden="true">✓</span><div><h3>WD财务系统源码压缩包可用</h3><p>下载后按下方说明校验依赖、准备本机配置和空库，再开始部署。</p></div>'
     status.setAttribute('role', 'status')
   })
+
+const preview = document.querySelector('#manual-preview')
+let tour
+let illustratedSteps
+function stopPreview() {
+  const last = tour
+  tour = undefined
+  last?.destroy()
+  endSpotlight(stopPreview)
+  preview.focus({ preventScroll: true })
+}
+
+function showSection(index) {
+  const last = tour
+  tour = undefined
+  last?.destroy()
+  const { heading, description } = illustratedSteps[index]
+  heading.scrollIntoView({ behavior: 'instant', block: 'center', inline: 'nearest' })
+  tour = renderSpotlight({ target: heading, title: heading.textContent.trim(), description,
+    index, total: illustratedSteps.length, move: showSection, finish: stopPreview,
+    dismissed: () => { if (tour) stopPreview() }, missing: stopPreview })
+}
+
+preview.addEventListener('click', () => {
+  if (!startSpotlight(stopPreview)) return
+  filterSections('')
+  for (const input of searchInputs) input.value = ''
+  mobileToc.open = false
+  illustratedSteps = sections.map(section => ({ heading: section.querySelector('h2'),
+    description: section.querySelector('.section-lead')?.textContent.trim() || '在图文教程中查看这一节的步骤和说明。' }))
+    .filter(({ heading }) => heading)
+  showSection(0)
+})
 
 document.title = 'WD财务系统使用教程'

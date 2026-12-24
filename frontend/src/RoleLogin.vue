@@ -10,7 +10,7 @@ const username = ref('')
 const password = ref('')
 const busy = ref(false)
 const error = ref('')
-const adminUrl = import.meta.env.VITE_ERP_ADMIN_URL || 'http://127.0.0.1:8010/admin/'
+const adminUrl = import.meta.env.VITE_ERP_ADMIN_URL || '/admin/'
 const lanMode = import.meta.env.VITE_ERP_LAN_MODE === '1'
 
 async function submit() {

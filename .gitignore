@@ -43,3 +43,6 @@ dist/
 # Item 18 integration scratch/cache and local-only secret config
 /output/item18-integration/candidate.local.json
 /output/item18-integration/vite-cache/
+
+# Shared agent memory kept on the local workstation
+.memsearch/

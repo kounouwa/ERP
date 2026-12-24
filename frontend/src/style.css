@@ -1,3 +1,5 @@
+.page-tutorial-bar, .monthly-help-bar { display: flex; flex-wrap: wrap; gap: 0 9px; }
+
 :root {
   font: 14px/1.5 Inter, "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
   color: #263446;
@@ -523,7 +525,9 @@ dd { margin: 0; overflow-wrap: anywhere; }
 .contact-form .wide { grid-column: 1 / -1; }
 
 @media (max-width: 1150px) {
-  :root { --sidebar-width: 185px; --workspace-gap: 12px; }
+  .page-tutorial-bar, .monthly-help-bar { display: flex; flex-wrap: wrap; gap: 0 9px; }
+
+:root { --sidebar-width: 185px; --workspace-gap: 12px; }
   .dashboard-panels { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .management-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .management-filters { grid-template-columns: repeat(3, minmax(120px, 1fr)); }
@@ -531,7 +535,9 @@ dd { margin: 0; overflow-wrap: anywhere; }
 }
 
 @media (max-width: 760px) {
-  :root { --topbar-height: 50px; --tabbar-height: 40px; --workspace-gap: 10px; }
+  .page-tutorial-bar, .monthly-help-bar { display: flex; flex-wrap: wrap; gap: 0 9px; }
+
+:root { --topbar-height: 50px; --tabbar-height: 40px; --workspace-gap: 10px; }
   .workbench { display: block; }
   .sidebar, .topbar-company, .header-signout, .header-optional { display: none; }
   .mobile-menu { display: inline-grid; min-width: 34px; min-height: 38px; }

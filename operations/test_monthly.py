@@ -222,3 +222,31 @@ class MonthlyWorkbenchTest(TestCase):
         self.assertEqual(returned['frozen']['id'], initial)
         self.assertEqual(returned['frozen']['lines'][0]['software_revenue'], '100000.00')
         self.assertEqual(returned['returned']['lines'][0]['software_revenue'], '150000.00')
+
+    def test_multi_month_annual_draft_and_concurrent_basis(self):
+        from datetime import date
+        second_month = date(self.month.year + (self.month.month == 12), self.month.month % 12 + 1, 1)
+        second = {**self.line, 'month': month_key(second_month), 'software_revenue': '80000.05',
+                  'hardware_revenue': '20000.10', 'labor_cost': '12000.15',
+                  'procurement_cost': '5000.20', 'other_cost': '1000.25'}
+        token = self.get('lead')['budgetToken']
+        lines = [self.line, second]
+        self.monthly('lead', 'save-budget', 201, token=token, lines=lines, note='分月收入成本编制')
+        detail = self.get('lead')
+        self.assertEqual(len(detail['draft']['lines']), 2)
+        budget = Budget.objects.get(pk=detail['draft']['id'])
+        self.assertEqual(budget.amount, Decimal('48000.60'))
+        self.monthly('lead', 'save-budget', 409, token=token, lines=lines, note='旧窗口保存')
+        self.monthly('finance', 'save-budget', 403, token=detail['budgetToken'], lines=lines, note='财务尝试编制')
+        self.monthly('lead', 'submit-budget', 200, token=detail['budgetToken'])
+        self.monthly('lead', 'save-budget', 409, token=self.get('lead')['budgetToken'], lines=lines, note='审核中修改')
+        draft = self.get('finance')['draft']
+        self.existing('finance', 'return-budget', 200, id=draft['id'], version=draft['version'], note='补充采购依据')
+        self.monthly('lead', 'save-budget', 201, token=self.get('lead')['budgetToken'], lines=lines, note='已补充依据')
+        self.monthly('lead', 'submit-budget', 200, token=self.get('lead')['budgetToken'])
+        draft = self.get('finance')['draft']
+        self.existing('finance', 'freeze', 200, id=draft['id'], version=draft['version'])
+        self.assertEqual(len(self.get('lead')['frozen']['lines']), 2)
+        frozen = self.get('lead')['frozen']
+        self.monthly('lead', 'save-budget', 422, token=self.get('lead')['budgetToken'], lines=[self.line], note='遗漏冻结月')
+        self.assertEqual(self.get('lead')['frozen'], frozen)

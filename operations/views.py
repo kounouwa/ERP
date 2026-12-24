@@ -3,6 +3,7 @@ from functools import wraps
 from decimal import Decimal, InvalidOperation
 
 from django.contrib.auth import authenticate, get_user_model, login, logout
+from django.apps import apps
 from django.conf import settings
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
@@ -16,6 +17,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 
 from . import forecasts, forms, monthly, revenue
 from .allocation import allocate, pending_for
+from .deletions import delete_draft, delete_instance
 from .models import (
     ActionLog, Allocation, AllocationRule, Budget, CompletionForecast, Cost, Entry,
     ExpenseCategory, FinalAccount, FinalAccountDraft, FinancialVersion, Project, ProjectAssignment,
@@ -33,6 +35,8 @@ from .services import (
     review_departments, review_lines, scope_company, totals,
     visible_rates,
 )
+from .business_numbers import ORGANIZATION_NUMBERS, ORG_SERIES, SERIES
+from .submissions import submit
 from .versions import latest, latest_refs, project_data, record, track_budget, track_cost, track_entry
 
 ROLE_MENUS = {
@@ -176,6 +180,12 @@ def entry_data(entry, user, profile, logs, delegate_enabled=None):
         "projectReview": entry.get_project_review_display(), "resourceReview": entry.get_resource_review_display(),
         "posted": entry.posted, "reviewLines": lines,
         "reviewNotes": history, "edit": editable,
+        "withdrawn": entry.withdrawn, "withdrawReason": entry.withdraw_reason,
+        "canDelete": bool(admin or profile.role in (Role.FINANCE, Role.LEAD, Role.MEMBER)) and not entry.posted
+            and entry.project_review == Review.PENDING and entry.resource_review == Review.PENDING
+            and not entry.withdrawn and not FinalAccount.objects.filter(project=entry.project_id).exists()
+            and (admin or profile.role == Role.FINANCE or entry.author_id == user.pk or
+                 (profile.role == Role.LEAD and entry.project.lead_id == user.pk)),
         "coordinate": (admin or entry.department_at_occurrence_id in review_departments(profile))
                         and entry.author_id != user.pk and not entry.posted,
         "confirmOwnership": admin and not entry.ownership_confirmed and not entry.posted,
@@ -215,7 +225,7 @@ def ledger(request, profile):
     warning_percent = budget_warning_percent() if finance_ids else 100
     finals = {item.project_id: item for item in FinalAccount.objects.filter(project_id__in=project_map)
               .select_related("budget")}
-    final_drafts = ({item.project_id: item for item in FinalAccountDraft.objects.filter(project_id__in=finance_ids)}
+    final_drafts = ({item.project_id: item for item in FinalAccountDraft.objects.filter(project_id__in=finance_ids, withdrawn=False)}
                     if profile.role in FINAL_DRAFT_ROLES else {})
     result = []
     today = timezone.localdate()
@@ -286,10 +296,18 @@ def ledger(request, profile):
     batches = Allocation.objects.none()
     if show_accounting:
         batches = Allocation.objects.all() if admin else Allocation.objects.filter(company_id=scope_company(profile)) if scope_company(profile) else batches
-    allocations = batches.order_by("-pk").values(
-        "id", "reference", "department", "department_ref_id", "start", "end", "amount", "status", "method",
-        "weights", "beneficiary_ids", "rule_version__source_id",
-    )
+    allocations = []
+    for batch in batches.order_by("-pk"):
+        row = dict(id=batch.pk, reference=batch.reference, department=batch.department,
+            department_ref_id=batch.department_ref_id, start=batch.start, end=batch.end,
+            amount=batch.amount, status=batch.status, method=batch.method, weights=batch.weights,
+            beneficiary_ids=batch.beneficiary_ids, rule_version__source_id=batch.rule_version.source_id if batch.rule_version_id else None)
+        row["canDelete"] = (profile.role in (Role.FINANCE, ADMIN_ROLE) and batch.status == "pending"
+            and not batch.rule_version_id
+            and not Cost.objects.filter(allocation=batch).exists()
+            and not FinalAccount.objects.filter(project__costs__allocation=batch).exists()
+            and (admin or batch.company_id == scope_company(profile)))
+        allocations.append(row)
     budget_rows = budgets if page in (None, "budgets", "home") else []
     return JsonResponse({
         "projects": result,
@@ -299,15 +317,25 @@ def ledger(request, profile):
         "budgets": [dict(id=item.pk, project=item.project_id, code=item.project.code, amount=item.amount,
                          note=item.note, frozen=item.frozen, frozenAt=item.frozen_at, adjusts=item.adjusts_id,
                          returnedReason=item.returned_reason, revises=item.revises_id,
+                         withdrawn=item.withdrawn, withdrawReason=item.withdraw_reason,
+                         canDelete=bool(admin or profile.role in (Role.FINANCE, Role.LEAD)) and not item.frozen
+                            and not item.returned_reason and not item.withdrawn
+                            and item.project_id not in finals
+                            and not FinancialVersion.objects.filter(kind='budget', source_id=item.pk)
+                                .exclude(action__in=('created', 'updated', 'budget', 'revision_draft', 'monthly_draft')).exists()
+                            and not FinalAccountDraft.objects.filter(budget=item, withdrawn=False).exists()
+                            and (admin or profile.role == Role.FINANCE or
+                                 (profile.role == Role.LEAD and project_map.get(item.project_id) and
+                                  project_map[item.project_id].lead_id == user.pk)),
                          canEdit=(not item.frozen and not item.returned_reason and item.project_id not in finals
-                            and not item.lines.exists() and (admin or (project_map.get(item.project_id) and
+                            and not item.withdrawn and not item.lines.exists() and (admin or (project_map.get(item.project_id) and
                                 ProjectAssignment.LEAD in project_roles(user, project_map[item.project_id], timezone.localdate())
                                 and latest("budget", item.pk) is not None
                                 and (latest("budget", item.pk).actor or {}).get("id") == user.pk))),
-                         canRevise=not item.lines.exists() and any(row["id"] == item.project_id and row["canBudget"] for row in result),
+                         canRevise=not item.withdrawn and not item.lines.exists() and any(row["id"] == item.project_id and row["canBudget"] for row in result),
                          monthly=item.lines.exists(),
                          current=frozen.get(item.project_id) == item,
-                         canReview=(not item.lines.exists() and not item.frozen and not item.returned_reason and item.project_id not in finals
+                         canReview=(not item.lines.exists() and not item.frozen and not item.returned_reason and not item.withdrawn and item.project_id not in finals
                                     and (item.project_id not in frozen or frozen[item.project_id].pk < item.pk)))
                     for item in budget_rows],
         "allocations": list(allocations),
@@ -325,6 +353,11 @@ def project_catalog(project):
     categories = ExpenseCategory.objects.filter(company=project.company, active=True).order_by("code")
     return {"stages": names or list(forms.STAGES), "tasks": list(tasks.values("id", "stage__name", "name")),
             "expenseCategories": list(categories.values("id", "code", "name"))}
+
+
+@business_view("POST")
+def delete_action(request, profile, entity, object_id):
+    return delete_draft(request, profile, entity, object_id)
 
 
 @business_view("GET")
@@ -356,7 +389,7 @@ def project_planning(request, profile, project_id):
     can_read_draft = profile.role in FINAL_DRAFT_ROLES
     draft_details = {}
     if can_read_draft:
-        draft = FinalAccountDraft.objects.filter(project=project).first()
+        draft = FinalAccountDraft.objects.filter(project=project, withdrawn=False).first()
         budgets = Budget.objects.filter(project=project, frozen=True).order_by("-pk")
         draft_details = {
             "finalDraft": final_draft_data(draft, not restricted_labor_projects([project.pk], profile)),
@@ -396,7 +429,7 @@ def project_planning_action(request, profile, project_id, action):
                 budget = Budget.objects.filter(pk=budget_id, project=project, frozen=True).first() if type(budget_id) is int else None
                 if budget is None:
                     return error("请选择该项目有效的冻结预算版本。", 422)
-                if project.entries.filter(posted=False).exists() or pending_for(project):
+                if project.entries.filter(posted=False, withdrawn=False).exists() or pending_for(project):
                     return error("须先处理全部待审工时和待分摊成本。", 409)
                 amount = project.costs.aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
                 draft, created = FinalAccountDraft.objects.get_or_create(project=project, defaults={
@@ -406,6 +439,10 @@ def project_planning_action(request, profile, project_id, action):
                     draft.budget, draft.amount = budget, amount
                     draft.note = str(data.get("note", ""))[:255]
                     draft.updated_by = request.user
+                    draft.withdrawn = False
+                    draft.withdrawn_at = None
+                    draft.withdrawn_by = None
+                    draft.withdraw_reason = ''
                     draft.save()
                 record("final_draft", draft, "saved", request.user,
                     {"budget": budget.pk, "amount": amount, "note": draft.note}, project.pk)
@@ -518,11 +555,30 @@ def project_planning_action(request, profile, project_id, action):
 
 
 @business_view("POST")
+@serialize_sqlite_write
 @transaction.atomic
 def organization_action(request, profile, action):
     data = parse(request)
     if data is None:
         return error("请输入有效的 JSON 数据。")
+    if action in ('revoke-department-scope', 'revoke-management-scope'):
+        entity = 'department-scope' if action == 'revoke-department-scope' else 'management-scope'
+        object_id = data.get('id')
+        if type(object_id) is not int or object_id <= 0:
+            return error("请选择有效的授权记录。", 422)
+        reason = str(data.get('reason') or '撤销授权').strip()[:255]
+        return delete_instance(request.user, profile, entity, object_id, reason)
+    authorized = profile.role == ADMIN_ROLE or action == 'allocation-rule' and profile.role == Role.FINANCE
+    if authorized and (action in ORGANIZATION_NUMBERS or action in ('stage', 'task')) and (not data.get('id') or action == 'staff' and data.get('submissionId')):
+        number = {}
+        if action in ORGANIZATION_NUMBERS:
+            prefix, field = ORGANIZATION_NUMBERS[action]
+            model_name, model_field, _ = (SERIES | ORG_SERIES)[prefix]
+            number = {'number_field': field, 'number_model': apps.get_model('operations', model_name),
+                      'prefix': prefix, 'model_field': model_field}
+        scope = f'organization:{action}' if profile.role == ADMIN_ROLE else f'organization:{action}:{scope_company(profile)}'
+        return submit(request.user, scope, data,
+                      lambda payload: mutate_organization(action, request.user, profile, payload), **number)
     return mutate_organization(action, request.user, profile, data)
 
 
@@ -860,6 +916,15 @@ def change(request, profile, action):
         return error("操作不存在。", 404)
     if not admin and profile.role not in OPERATIONS[action]:
         return error("当前角色没有操作权限。", 403)
+    if action in ('allocate', 'budget', 'revise-budget', 'entry'):
+        number = {'number_field': 'reference', 'number_model': Allocation, 'prefix': 'ALLOC'} if action == 'allocate' else {}
+        scope = f'{profile.role}:{scope_company(profile)}:{action}'
+        return submit(user, scope, data, lambda payload: change_record(user, profile, action, payload), **number)
+    return change_record(user, profile, action, data)
+
+
+def change_record(user, profile, action, data):
+    admin = profile.role == ADMIN_ROLE
     if action == "allocate":
         form = forms.AllocationForm(data)
         if not form.is_valid():
@@ -903,6 +968,8 @@ def change(request, profile, action):
             return error("记录不存在。", 404)
 
     if action in ("edit-budget", "revise-budget", "freeze", "return-budget"):
+        if item.withdrawn:
+            return error("该预算草稿已撤回，不能继续编辑或审核。", 409)
         has_lines = item.lines.exists()
         if has_lines and action in ("edit-budget", "revise-budget"):
             return error("请在月度项目工作中编辑或修订这份预算。", 409)
@@ -971,6 +1038,8 @@ def change(request, profile, action):
     elif action in ("entry", "revise"):
         if not project.ownership_confirmed or not project.company_id or not project.owner_department_id:
             return error("请先确认项目公司和主责部门。", 409)
+        if item and item.withdrawn:
+            return error("该投入草稿已撤回，不能继续修改。", 409)
         if item and ((not admin and item.author_id != user.pk) or item.posted or
                      Review.RETURNED not in (item.project_review, item.resource_review)):
             return error("只能修改本人被退回且未入账的记录。", 403)
@@ -983,7 +1052,7 @@ def change(request, profile, action):
         if dimension_error:
             return error(dimension_error, 422)
         get_user_model().objects.select_for_update().get(pk=author.pk)
-        used = Entry.objects.filter(author=author, day=values["day"]).exclude(pk=item.pk if item else None)
+        used = Entry.objects.filter(author=author, day=values["day"], withdrawn=False).exclude(pk=item.pk if item else None)
         used_minutes = sum(entry_minutes(minutes, imported) for minutes, imported in used.values_list("minutes", "imported_hours"))
         if used_minutes + values["minutes"] > 1440:
             return error("本人当天总工时不得超过 24 小时。", 422)
@@ -1067,10 +1136,10 @@ def change(request, profile, action):
                            rule="minutes_rate_v1" if kind == "labor" else "entry_expense_v1")
     else:
         frozen = Budget.objects.filter(project=project, frozen=True).order_by("-pk").first()
-        if (not project.ownership_confirmed or not frozen or project.entries.filter(posted=False).exists()
+        if (not project.ownership_confirmed or not frozen or project.entries.filter(posted=False, withdrawn=False).exists()
                 or pending_for(project)):
             return error("需确认项目归属、冻结预算并处理全部待审投入和部门待分摊成本后才可决算。", 409)
-        draft = FinalAccountDraft.objects.select_for_update().filter(project=project).select_related("budget").first()
+        draft = FinalAccountDraft.objects.select_for_update().filter(project=project, withdrawn=False).select_related("budget").first()
         current_cost = project.costs.aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
         if draft is None:
             return error("请先保存项目决算预填写，再进行最终确认。", 409)

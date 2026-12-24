@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
+import { newSubmissionId } from '../submission'
 import { api } from '../erp-api'
 import { money } from '../data'
 
@@ -28,14 +29,6 @@ const saveError = ref('')
 const confirmation = ref('')
 const canPrice = computed(() => history.value?.canPricePeople && history.value.people.length > 0)
 let pendingRequest
-
-function requestId() {
-  const bytes = crypto.getRandomValues(new Uint8Array(16))
-  bytes[6] = (bytes[6] & 15) | 64
-  bytes[8] = (bytes[8] & 63) | 128
-  const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('')
-  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-')
-}
 
 function recordedTime(value) {
   return new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Shanghai' })
@@ -92,7 +85,7 @@ async function save() {
   const data = { cutoff: cutoff.value, estimates: lines.value.map(payloadLine) }
   const signature = JSON.stringify(data)
   try {
-    if (pendingRequest?.signature !== signature) pendingRequest = { signature, id: requestId() }
+    if (pendingRequest?.signature !== signature) pendingRequest = { signature, id: newSubmissionId() }
     const result = await api(path + 'capture/', { ...data, requestId: pendingRequest.id })
     pendingRequest = undefined
     lines.value = defaultLines()
@@ -164,7 +157,8 @@ async function save() {
           <p class="quiet">按截止日之后的剩余工作填写三类估算。确认某类无剩余时填写零和确认依据。保存后生成独立历史版本。</p>
           <fieldset :disabled="saving" class="forecast-form-fields">
             <legend class="sr-only">新预测输入</legend>
-            <label>预测截止日<input v-model="cutoff" type="date" min="1900-01-01" :max="today" required></label>
+            <p class="field-hint">预测版本号 · 系统自动生成</p>
+            <label>预测截止日<input data-tutorial="forecast-cutoff" v-model="cutoff" type="date" min="1900-01-01" :max="today" required></label>
             <template v-for="[kind, label] in Object.entries(kinds)" :key="kind">
               <fieldset v-for="(line, index) in lines.filter(item => item.kind === kind)" :key="line.key" class="forecast-estimate">
                 <legend>{{ label }} {{ index + 1 }}</legend>

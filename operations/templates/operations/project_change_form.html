@@ -1,0 +1,9 @@
+{% extends "admin/change_form.html" %}
+{% block form_top %}
+  {{ block.super }}
+  {% if add %}<input type="hidden" name="submissionId" value="{{ project_submission }}">{% endif %}
+{% endblock %}
+{% block object-tools-items %}
+  {{ block.super }}
+  {% if delete_url %}<li><a href="{{ delete_url }}" class="deletelink">撤回或归档</a></li>{% endif %}
+{% endblock %}

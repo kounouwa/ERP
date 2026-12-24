@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#173b37" />
     <meta name="description" content="WD财务系统中文图文使用教程，介绍角色导航、项目预算、工时费用、审批、分摊、收入、决算和本机部署。" />
-    <title>WD财务系统使用教程</title>
+    <title>伍德项目成本管理系统使用教程</title>
   </head>
   <body>
     <header class="guide-top">
@@ -18,7 +18,7 @@
         <label class="guide-search" for="guide-search"><span aria-hidden="true">⌕</span><input id="guide-search" type="search" placeholder="搜索本页教程" autocomplete="off"></label>
         <nav class="guide-toc" aria-label="教程目录">
           <a href="#start">快速开始</a><a href="#roles">角色与导航</a><a href="#overview">首页与总经理视图</a>
-          <a href="#projects">项目与预算版本</a><a href="#time-cost">工时、费用与审批</a><a href="#accounting">入账与间接分摊</a>
+          <a href="#monthly-project-flow">月度项目工作</a><a href="#projects">项目与预算版本</a><a href="#time-cost">工时、费用与审批</a><a href="#accounting">入账与间接分摊</a>
           <a href="#revenue">收入签收与开票</a><a href="#closing">项目决算</a><a href="#reports">搜索、筛选与保存视图</a>
           <a href="#troubleshooting">常见故障</a><a href="#security">账号、安全与备份</a><a href="#download">获取源码</a><a href="#deploy">安装与部署</a>
         </nav>
@@ -30,16 +30,16 @@
           <p class="eyebrow">WD财务系统 · 操作与部署</p>
           <h1>从项目立项到<br><em>财务决算。</em></h1>
           <p class="hero-copy">按角色查看项目、预算、工时、费用和经营数据。这里整理了常用操作步骤、本机安装和数据安全说明。</p>
-          <div class="hero-actions"><a class="action-main" href="/">进入 WD财务系统 <span aria-hidden="true">↗</span></a><a id="source-download-hero" class="action-download" href="/downloads/WDERP-source.zip" download hidden><span aria-hidden="true">↓</span> 下载 WD财务系统源码</a></div>
+          <div class="hero-actions"><button id="manual-preview" class="action-download" type="button">开始聚光演示</button><a class="action-main" href="/">进入 WD财务系统 <span aria-hidden="true">↗</span></a><a id="source-download-hero" class="action-download" href="/downloads/WDERP-source.zip" download hidden><span aria-hidden="true">↓</span> 下载 WD财务系统源码</a></div>
           <div class="hero-meta"><span><i></i> 中文操作指南</span><span>适用于当前 WD财务系统页面</span></div>
         </section>
 
-        <details class="mobile-toc"><summary>教程目录</summary><label class="mobile-guide-search" for="guide-search-mobile"><span aria-hidden="true">⌕</span><input id="guide-search-mobile" type="search" placeholder="搜索本页教程" autocomplete="off"></label><nav aria-label="移动版教程目录"><a href="#start">快速开始</a><a href="#roles">角色与导航</a><a href="#overview">首页与经营视图</a><a href="#projects">项目与预算</a><a href="#time-cost">工时费用与审批</a><a href="#accounting">财务核算与分摊</a><a href="#revenue">收入确认</a><a href="#closing">项目决算</a><a href="#reports">报表与视图</a><a href="#troubleshooting">故障排查</a><a href="#security">安全备份</a><a href="#download">源码与部署</a></nav></details>
+        <details class="mobile-toc"><summary>教程目录</summary><label class="mobile-guide-search" for="guide-search-mobile"><span aria-hidden="true">⌕</span><input id="guide-search-mobile" type="search" placeholder="搜索本页教程" autocomplete="off"></label><nav aria-label="移动版教程目录"><a href="#start">快速开始</a><a href="#roles">角色与导航</a><a href="#overview">首页与经营视图</a><a href="#monthly-project-flow">月度项目工作</a><a href="#projects">项目与预算</a><a href="#time-cost">工时费用与审批</a><a href="#accounting">财务核算与分摊</a><a href="#revenue">收入确认</a><a href="#closing">项目决算</a><a href="#reports">报表与视图</a><a href="#troubleshooting">故障排查</a><a href="#security">安全备份</a><a href="#download">源码与部署</a></nav></details>
 
         <section class="guide-section" id="start" data-guide-section>
           <div class="section-heading"><span class="section-index">01</span><div><p class="eyebrow">开始使用</p><h2>登录并找到自己的工作区</h2></div></div>
           <p class="section-lead">打开管理员提供的 WD财务系统地址，选择账号对应的角色，再输入个人账号和密码。角色和账号须相符，系统只显示获授权的菜单及数据。</p>
-          <figure class="screenshot-card"><img src="/tutorial/00-main-demo-login.png" alt="WD财务系统登录页，账号和密码为空" loading="lazy"><figcaption><span>图 1</span> WD财务系统登录页示例。输入框为空，没有附带任何账号或密码。</figcaption></figure>
+          <figure class="screenshot-card"><img src="/tutorial/00-main-demo-login.png" width="1280" height="720" alt="WD财务系统登录页，账号和密码为空" loading="lazy"><figcaption><span>图 1</span> WD财务系统登录页示例。输入框为空，没有附带任何账号或密码。</figcaption></figure>
           <div class="note note-warm"><strong>尚未拿到账号？</strong><span>联系系统管理员，由管理员发放个人账号、临时密码和可用角色。首次登录后按单位规定更换临时密码。</span></div>
           <div class="step-grid"><article><b>1</b><h3>选择角色</h3><p>选择管理员分配给你的角色。角色列表来自当前系统配置。</p></article><article><b>2</b><h3>登录</h3><p>填写个人账号和密码。不要共用账号，也不要把密码发到群聊或工单。</p></article><article><b>3</b><h3>确认范围</h3><p>检查姓名、公司和菜单。看不到项目时，先向管理员核实组织任职和项目分派。</p></article></div>
           <div class="flow-box"><p class="flow-label">一次常见的项目工作</p><svg viewBox="0 0 890 100" role="img" aria-labelledby="flow-start-title"><title id="flow-start-title">项目工作从授权、填报和审批到入账、报表及决算</title><defs><marker id="arrow-start" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0 0L8 4 0 8" fill="none" stroke="currentColor" stroke-width="1.5"/></marker></defs><g fill="#fff" stroke="#c7d8d2"><rect x="4" y="17" width="126" height="48" rx="10"/><rect x="185" y="17" width="126" height="48" rx="10"/><rect x="366" y="17" width="126" height="48" rx="10"/><rect x="547" y="17" width="126" height="48" rx="10"/><rect x="728" y="17" width="150" height="48" rx="10"/></g><g fill="#203d36" font-size="15" text-anchor="middle"><text x="67" y="47">授权项目</text><text x="248" y="47">填报与审批</text><text x="429" y="47">财务入账</text><text x="610" y="47">报表核对</text><text x="803" y="47">收入与决算</text></g><g fill="none" stroke="#76958a" marker-end="url(#arrow-start)"><path d="M134 41h44"/><path d="M315 41h44"/><path d="M496 41h44"/><path d="M677 41h44"/></g></svg></div>
@@ -55,16 +55,32 @@
         <section class="guide-section" id="overview" data-guide-section>
           <div class="section-heading"><span class="section-index">03</span><div><p class="eyebrow">先看全局</p><h2>首页与总经理经营视图</h2></div></div>
           <p class="section-lead">首页按当前角色提供项目待办和成本概览。管理层的「总经理经营视图」显示授权范围内的确认收入、预算、实际成本、经营差额、部门汇总和未来三个月预测。</p>
-          <figure class="screenshot-card"><img src="/tutorial/01-desktop-annual-first-fold.png" alt="隔离演示站的总经理经营视图、年度指标、筛选项和部门汇总" loading="lazy"><figcaption><span>图 2</span> 隔离演示数据的总经理经营视图。年度和季度筛选、类型、部门、关键词及视图名称位于指标下方。</figcaption></figure>
+          <figure class="screenshot-card"><img src="/tutorial/01-desktop-annual-first-fold.png" width="1440" height="900" alt="隔离演示站的总经理经营视图、年度指标、筛选项和部门汇总" loading="lazy"><figcaption><span>图 2</span> 隔离演示数据的总经理经营视图。年度和季度筛选、类型、部门、关键词及视图名称位于指标下方。</figcaption></figure>
           <div class="instruction-list"><div><b>切换时间</b><p>先选年份和季度。全年指标按自然年统计，季度指标按收入确认日期和成本发生日期汇总。</p></div><div><b>核对差额</b><p>期间经营差额为期间收入减期间成本。年度预算用冻结版本，预测显示未来期间计划金额。</p></div><div><b>看部门与项目</b><p>使用部门、项目类型或姓名/工号/项目关键词缩小结果。金额仅覆盖当前账号获准范围。</p></div></div>
-          <figure class="screenshot-card screenshot-mobile"><img src="/tutorial/04-mobile-390-annual-full.png" alt="390 像素手机宽度下的 WD财务系统经营视图页面" loading="lazy"><figcaption><span>图 3</span> 手机上的指标以单列阅读。宽表可横向滑动查看列。</figcaption></figure>
+          <figure class="screenshot-card screenshot-mobile"><img src="/tutorial/04-mobile-390-annual-full.png" width="390" height="1739" alt="390 像素手机宽度下的 WD财务系统经营视图页面" loading="lazy"><figcaption><span>图 3</span> 手机上的指标以单列阅读。宽表可横向滑动查看列。</figcaption></figure>
+        </section>
+
+        <section class="guide-section" id="monthly-project-flow" data-guide-section>
+          <div class="section-heading"><h2>月度项目工作完整流程</h2></div>
+          <p class="section-lead">从月初建预算到月底确认实际，按各自角色登录办理。进入月度项目工作后，先选正确项目和月份。</p>
+          <ol class="manual-workflow">
+            <li><h3>月初 · 项目负责人编制</h3><p>从「月度项目工作」选项目和月份，或从首页待办点「去处理」。在「预算编制」点「录入该月预算」，分别填写软件收入、硬件收入、人力成本、采购成本和其他成本。用「上个月」「下个月」切换，本页输入会保留。在全年表核对当月小计、毛利和全年合计，再填写编制或调整说明。点「保存预算草稿」，核对版本号后点「提交财务审核」，看到「待财务审核」即已送审。</p><a href="/monthly/">月度项目工作</a></li>
+            <li><h3>月初 · 财务冻结预算</h3><p>从待办「审核月度预算」进入项目，核对月份、收支和版本说明。点「冻结预算」后核对当前冻结版本。需要调整时填写退回原因并点「退回预算」，由负责人修改、保存并重新提交。</p><a href="/monthly/">月度项目工作</a></li>
+            <li><h3>月中 · 填报和审批投入</h3><p>员工在「工时与费用」点「填报投入」。选项目、实际发生日期、阶段和任务，按依据填工时或已发生的采购及其他费用。项目线和发生日部门线的有权人员在「待我审核」逐笔点「审核」。被退回的由填报人点「重提」。</p><a href="/timesheets/">工时与费用</a></li>
+            <li><h3>月中 · 财务成本入账与确认收入</h3><p>在「工时与费用」选择「待入账」，核对两线审批、归属和费用，点对应行「入账」再「确认执行」，核对「已入账」。有间接费用时，在「财务核算」点「分摊间接成本」，核对规则、权重和入账状态。在经营视图「收入凭据与确认」选择项目，填写外部凭据原号、金额和预计日期，点「录入凭据」。实际签收或开票后在凭据行填本次金额、确认日期并点「确认收入」，核对净额和余额。</p><a href="/#revenue-evidence">收入凭据与确认</a></li>
+            <li><h3>月底 · 项目负责人核对差额</h3><p>当月结束后选原月份和项目，打开「月度决算」。核对冻结预算、已确认／已入账实际和差额。若客户月中追加 5 万元定制服务，财务凭签收或开票确认该笔真实收入。比较时按实际记录看收入是否增加、人力是否持平，冻结预算继续作对照。协调补齐待处理记录后点「刷新数据」，填写「差额原因」并提交，看到「待财务审核」后等待财务处理。</p><a href="/monthly/?section=final">月度决算</a></li>
+            <li><h3>月底 · 财务确认月度决算</h3><p>从「审核月度决算」待办进入，复核入账和收入依据、冻结版本以及负责人差额说明，填写「审核说明」。点「确认月度决算」后核对「财务已确认」。有疑问点「退回月度决算」，由负责人更正后重提。项目整体结项时另在「财务核算」办理项目决算。</p><a href="/monthly/?section=final">月度决算</a></li>
+            <li><h3>有预警时 · 负责人反馈，管理层确认</h3><p>在「毛利预警」核对冻结预算毛利率和警戒线。负责人填写原因、应对措施与沟通安排，点「提交负责人反馈」。管理层用本人账号进入预警待办，沟通完成后填写说明并点「确认已沟通」，核对状态及「反馈与沟通记录」。未配置警戒线或当月未触发时，页面没有该确认动作。</p><a href="/monthly/?section=alert">毛利预警</a></li>
+            <li><h3>收尾 · 回首页及报表复核</h3><p>回首页检查下一期工作和未结待办。按授权打开「预算执行」或「公司综合」，应用对应月份与范围，核对冻结预算和已入账成本。</p><a href="/">首页</a></li>
+          </ol>
+          <p class="body-copy">采购申请、供应商下单、验收与付款审批按单位线下流程办理，采购费用按实际凭据登记。按项目和月份逐项核对，现有页面未提供批量冻结、自动分摊或自动复制上月预算。预算调整时可按页面提示从退回或冻结版本新建草稿。</p>
         </section>
 
         <section class="guide-section" id="projects" data-guide-section>
           <div class="section-heading"><span class="section-index">04</span><div><p class="eyebrow">项目计划</p><h2>项目、预算版本与完工成本</h2></div></div>
           <p class="section-lead">项目主责部门、负责人和人员分派先由管理员或有权角色维护。项目负责人按需要提交预算版本；财务审核、退回或冻结版本。系统用期间末适用的冻结版本与已入账成本对比。</p>
           <div class="timeline"><div><span>01</span><strong>确认项目归属</strong><p>在项目管理核对编号、公司、主责部门、负责人和人员有效日期。归属未确认的项目不能用于部分财务操作。</p></div><div><span>02</span><strong>填写预算版本</strong><p>项目负责人选择项目并填写预算期间、科目金额和说明，然后提交给财务审核。</p></div><div><span>03</span><strong>审核并冻结</strong><p>财务核对预算，退回时注明原因，批准后冻结。后续调整通过新版本留存历史，不覆盖先前冻结基线。</p></div><div><span>04</span><strong>维护月计划</strong><p>财务按月份维护预计人工、直接费用和间接分摊，并查看里程碑与预计完工成本。</p></div></div>
-          <figure class="screenshot-card"><img src="/tutorial/21-budget-revision-history.png" alt="预算版本页面展示历史版本和冻结基线" loading="lazy"><figcaption><span>图 4</span> 预算版本历史可查看冻结基线。实际操作中按页面提示选择有效版本。</figcaption></figure>
+          <figure class="screenshot-card"><img src="/tutorial/21-budget-revision-history.png" width="1440" height="900" alt="预算版本页面展示历史版本和冻结基线" loading="lazy"><figcaption><span>图 4</span> 预算版本历史可查看冻结基线。实际操作中按页面提示选择有效版本。</figcaption></figure>
           <div class="note note-warm"><strong>版本调整前先核对期间。</strong><span>预算执行按期间末最新冻结版本统计。新增版本会影响相应期间的预算口径，应先确认开始/结束日期及审批结果。</span></div>
         </section>
 
@@ -80,14 +96,14 @@
           <p class="section-lead">先处理待确认归属、待审批投入和部门待分摊成本，再按核准依据生成分摊批次。直接成本按发生日主部门归集，分摊成本按受益项目和入账时的主责部门归集。</p>
           <div class="chip-row"><span>已入账工时</span><span>项目人数</span><span>冻结预算</span><span>自定义比例</span><span>部门直接成本</span></div>
           <ol class="steps"><li><b>核对期间与规则</b><span>选择公司、部门和成本期间，再检查分摊方法、权重和规则生效日期。</span></li><li><b>预览计算底稿</b><span>核实参与项目、金额和权重；零权重或涉及已决算项目的批次不能入账。</span></li><li><b>提交并核对批次</b><span>财务执行分摊后查看批次明细。系统按最大余数法分配分币尾差并保存规则版本。</span></li><li><b>检查报表</b><span>回到部门和项目报表核对直接成本、间接成本和期间总额。</span></li></ol>
-          <figure class="screenshot-card"><img src="/tutorial/13-allocation-rule-effective-dates.png" alt="隔离演示站的部门间接成本分摊规则及其有效日期" loading="lazy"><figcaption><span>图 5</span> 分摊规则的有效日期决定成本期间采用哪条规则。核对规则后再生成批次。</figcaption></figure>
+          <figure class="screenshot-card"><img src="/tutorial/13-allocation-rule-effective-dates.png" width="1440" height="900" alt="隔离演示站的部门间接成本分摊规则及其有效日期" loading="lazy"><figcaption><span>图 5</span> 分摊规则的有效日期决定成本期间采用哪条规则。核对规则后再生成批次。</figcaption></figure>
         </section>
 
         <section class="guide-section" id="revenue" data-guide-section>
           <div class="section-heading"><span class="section-index">07</span><div><p class="eyebrow">收入确认</p><h2>用签收或发票凭据确认收入</h2></div></div>
           <p class="section-lead">项目收入方式由项目合同设置决定，可使用客户签收/验收或开票作为凭据。财务录入凭据编号、日期和金额，再按实际收入口径分次确认。确认金额累计不能超过凭据余额。</p>
           <div class="instruction-list"><div><b>录入凭据</b><p>在总经理经营视图选择项目，按该项目约定的收入方式记录签收或发票凭据。编号按页面规则保持唯一。</p></div><div><b>确认收入</b><p>选择凭据，填写本次确认金额和确认日期并提交。收入以确认日期进入期间报表。</p></div><div><b>更正差异</b><p>确需更正时，使用收入冲销记录注明原因并按正确依据重录，保留原确认和审计链。</p></div></div>
-          <figure class="screenshot-card"><img src="/tutorial/07-finance-revenue-confirmation-and-correction.png" alt="隔离演示站的收入凭据、分次确认和更正区域" loading="lazy"><figcaption><span>图 6</span> 财务视角的收入凭据和分次确认。图中数据来自隔离演示库。</figcaption></figure>
+          <figure class="screenshot-card"><img src="/tutorial/07-finance-revenue-confirmation-and-correction.png" width="1440" height="3057" alt="隔离演示站的收入凭据、分次确认和更正区域" loading="lazy"><figcaption><span>图 6</span> 财务视角的收入凭据和分次确认。图中数据来自隔离演示库。</figcaption></figure>
           <div class="note note-warm"><strong>已最终决算的项目会锁定。</strong><span>决算完成后收入凭据、确认和冲销转为只读。错误金额须在决算前按审批要求核实和更正。</span></div>
         </section>
 
@@ -96,7 +112,7 @@
           <p class="section-lead">决算由财务人员按项目逐步核对。系统会要求项目归属确认、冻结预算有效、待审投入处理完毕和待分摊成本结清，之后才能确认最终决算。</p>
           <div class="close-check"><h3>提交最终决算前核对</h3><ul><li><span>✓</span> 项目主责部门和人员归属已确认</li><li><span>✓</span> 对应期间有有效的冻结预算版本</li><li><span>✓</span> 工时和费用待审队列已处理</li><li><span>✓</span> 应归属到项目的待分摊成本已处理</li><li><span>✓</span> 决算预填写已保存，金额和锁定基线复核无误</li></ul></div>
           <p class="body-copy">先保存决算预填写，重新读取并核对预算基线、项目实际成本和确认日期。若数据在预填写后变化，系统会要求重新保存。最终确认后记录不可编辑，财务报表按确认日期查询，详情显示锁定时使用的基线。</p>
-          <figure class="screenshot-card"><img src="/tutorial/27-final-locked-current-basis.png" alt="隔离演示站项目决算显示已锁定的预算基线和成本金额" loading="lazy"><figcaption><span>图 7</span> 已完成项目的决算锁定基线。提交前请逐项核对，不要用演示数据代表正式账目。</figcaption></figure>
+          <figure class="screenshot-card"><img src="/tutorial/27-final-locked-current-basis.png" width="1440" height="900" alt="隔离演示站项目决算显示已锁定的预算基线和成本金额" loading="lazy"><figcaption><span>图 7</span> 已完成项目的决算锁定基线。提交前请逐项核对，不要用演示数据代表正式账目。</figcaption></figure>
         </section>
 
         <section class="guide-section" id="reports" data-guide-section>

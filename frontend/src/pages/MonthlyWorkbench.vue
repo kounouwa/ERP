@@ -6,6 +6,7 @@ import { money } from '../data'
 import { monthlyHelp, terms } from '../business-help'
 import PageHelp from '../PageHelp.vue'
 import MonthlyTasks from './MonthlyTasks.vue'
+import MonthlyBudgetYear from './MonthlyBudgetYear.vue'
 
 const props = defineProps({ account: Object, route: Object, active: Boolean, refresh: Number })
 const query = computed(() => new URLSearchParams(props.route.search))
@@ -20,7 +21,7 @@ const rows = ref([])
 const baseline = ref('')
 const budgetNote = ref('')
 const actionNote = ref('')
-const addedMonth = ref('')
+const budgetMonth = ref('')
 const editing = ref(false)
 const busy = ref(false)
 const pending = ref(false)
@@ -41,16 +42,22 @@ const overviewHelp = computed(() => [
     props.account.role === 'finance' ? [...monthlyHelp.financeBudget, ...monthlyHelp.financeFinal] :
     [...monthlyHelp.leadBudget, ...monthlyHelp.leadFinal, ...monthlyHelp.leadAlert]),
 ])
-const addedMonthAllowed = computed(() => /^[0-9]{4}-[0-9]{2}$/.test(addedMonth.value) &&
-  (!data.value?.project.start || addedMonth.value >= data.value.project.start.slice(0, 7)) &&
-  (!data.value?.project.end || addedMonth.value <= data.value.project.end.slice(0, 7)) &&
-  rows.value.length < 120 && !rows.value.some(row => row.month === addedMonth.value))
-const total = computed(() => rows.value.reduce((sum, row) => {
-  const [software, hardware, labor, procurement, other] = columns.map(([key]) => Math.round(Number(row[key] || 0) * 100))
-  sum.revenue += software + hardware
-  sum.cost += labor + procurement + other
-  return sum
-}, { revenue: 0, cost: 0 }))
+const focusRow = computed(() => rows.value.find(row => row.month === budgetMonth.value))
+const year = computed(() => Number(budgetMonth.value.slice(0, 4)))
+const outsideProject = computed(() => {
+  const { start, end } = data.value?.project || {}
+  return (start && budgetMonth.value < start.slice(0, 7)) || (end && budgetMonth.value > end.slice(0, 7))
+})
+const frozenMonth = computed(() => data.value?.frozen?.lines.some(row => row.month === budgetMonth.value))
+const canEditMonth = computed(() => editing.value && !outsideProject.value)
+const retainMonth = computed(() => frozenMonth.value || data.value?.returned?.lines.some(row => row.month === budgetMonth.value))
+const validAmounts = computed(() => rows.value.every(row => columns.every(([key]) => {
+  const amount = row[key]
+  return /^\d+(\.\d{1,2})?$/.test(String(amount)) && Number(amount) < 1e12
+})))
+const canSave = computed(() => !busy.value && rows.value.length && validAmounts.value && budgetNote.value.trim())
+const budgetStatus = computed(() => data.value?.budgetSubmitted ? '待财务审核' : data.value?.draft ? '草稿' : data.value?.returned ? '已退回' : data.value?.frozen ? '当前冻结版本' : '待编制')
+let loadedProject = ''
 const formKey = () => JSON.stringify([rows.value, budgetNote.value])
 const dirty = computed(() => Boolean(actionNote.value || editing.value && formKey() !== baseline.value))
 defineExpose({ hasUnsavedChanges: () => dirty.value })
@@ -82,10 +89,11 @@ function confirmLeave(event) {
 function prepareEditor(payload) {
   const draft = payload.draft || payload.returned
   const source = draft || payload.frozen
-  rows.value = source?.lines.length ? source.lines.map(row => ({ ...row })) : (payload.suggestedMonths || []).map(blankRow)
+  rows.value = (source?.lines || []).map(row => ({ ...row }))
   budgetNote.value = draft?.note || ''
   baseline.value = formKey()
-  addedMonth.value = month.value
+  if (loadedProject !== project.value || !budgetMonth.value) budgetMonth.value = month.value
+  loadedProject = project.value
   editing.value = Boolean(payload.canSaveBudget && (payload.draft || !payload.frozen?.lines.length))
 }
 
@@ -94,8 +102,21 @@ function blankRow(month) {
 }
 
 function addRow() {
-  if (!addedMonthAllowed.value) return
-  rows.value = [...rows.value, blankRow(addedMonth.value)].sort((a, b) => a.month.localeCompare(b.month))
+  if (!canEditMonth.value || focusRow.value || rows.value.length >= 120) return
+  rows.value = [...rows.value, blankRow(budgetMonth.value)].sort((a, b) => a.month.localeCompare(b.month))
+  nextTick(() => document.querySelector('[data-guide=monthly-budget-amount]')?.focus())
+}
+
+function moveMonth(delta) {
+  const current = Number(budgetMonth.value.slice(5)) - 1 + delta
+  const newYear = year.value + Math.floor(current / 12)
+  const newMonth = (current + 12) % 12 + 1
+  if (newYear >= 1900 && newYear <= 9998) budgetMonth.value = newYear + '-' + String(newMonth).padStart(2, '0')
+}
+
+function changeBudgetMonth(event) {
+  if (event.target.validity.valid && /^[0-9]{4}-[0-9]{2}$/.test(event.target.value)) budgetMonth.value = event.target.value
+  else event.target.value = budgetMonth.value
 }
 
 watch(() => [project.value, month.value, section.value], () => { success.value = '' }, { flush: 'sync' })
@@ -110,6 +131,7 @@ watch(() => [props.active, project.value, month.value, section.value, version.va
     data.value = null
     actionNote.value = ''
     const [_, target, period] = current
+    if (period !== previous?.[2]) budgetMonth.value = period
     try {
       const [list, detail] = await Promise.all([
         api('monthly/tasks/?month=' + encodeURIComponent(period)),
@@ -151,8 +173,6 @@ async function act(action) {
     baseline.value = formKey()
     actionNote.value = ''
     version.value++
-    await nextTick()
-    version.value++
   } catch (err) { error.value = err.message }
   finally { busy.value = false }
 }
@@ -171,9 +191,15 @@ function variance(key) {
 <template>
   <div class="monthly-workbench">
     <div class="monthly-title section-heading"><div><h1>{{ management ? '项目毛利预警' : '月度项目工作' }}</h1>
-      <p>{{ management ? '在已授权项目中查看预警、读取负责人反馈并确认沟通。' : '按月编制收支预算，月底用已确认收入和已入账成本核对差额。' }}</p></div>
+      <p>{{ management ? '在已授权项目中查看预警、读取负责人反馈并确认沟通。' : '查看项目全年预算，逐月编制收入与成本。月底按已确认收入和已入账成本核对差额。' }}</p></div>
       <button class="button" type="button" data-guide="monthly-refresh" :disabled="pending || busy || dirty" @click="version++">刷新数据</button></div>
-    <PageHelp :steps="data ? monthlyHelp.choose : overviewHelp" :terms="management ? [terms.margin, terms.alert] : [terms.frozen, terms.actual, terms.final]" target="monthly-overview-help" />
+    <div class="monthly-help-bar">
+      <a class="button page-help-trigger monthly-flow-link" href="/guide/#monthly-project-flow">月度项目工作完整流程</a>
+      <PageHelp :active="active" :title="management ? '预警待办与筛选' : '月度待办与筛选'" :steps="data ? monthlyHelp.choose : overviewHelp" :anchors="['[data-guide=monthly-month]']" target="monthly-overview-help" />
+      <PageHelp v-if="!management" :active="active" title="月度预算" :steps="account.role === 'finance' ? monthlyHelp.financeBudget : monthlyHelp.leadBudget" :terms="[terms.frozen, terms.margin]" :anchors="['[data-guide=monthly-project], [data-guide=monthly-month]', '[data-guide=monthly-budget-amount], [data-guide=monthly-budget-year], [data-guide=monthly-budget-freeze], [data-tutorial=monthly-budget-tab]', '[data-tutorial=monthly-budget-save], [data-tutorial=monthly-budget-tab]']" related="/guide/#monthly-project-flow" target="monthly-budget-directory" />
+      <PageHelp v-if="!management" :active="active" title="月度决算" :steps="account.role === 'lead' ? monthlyHelp.leadFinal : monthlyHelp.financeFinal" :terms="[terms.final, terms.actual, terms.allocation]" :anchors="['[data-tutorial=monthly-final-tab], [data-guide=monthly-month]', '[data-guide=monthly-final-note], [data-tutorial=monthly-final-tab]']" related="/guide/#monthly-project-flow" target="monthly-final-directory" />
+      <PageHelp :active="active" title="毛利预警" :steps="management ? monthlyHelp.managementAlert : account.role === 'lead' ? monthlyHelp.leadAlert : ['核对冻结预算毛利与警戒线。在授权范围内查看负责人反馈及沟通记录。']" :terms="[terms.margin, terms.alert]" :anchors="['[data-guide=monthly-alert-note], [data-guide=monthly-alert-history], [data-tutorial=monthly-alert-tab], [data-guide=monthly-month]', '[data-guide=monthly-alert-note], [data-guide=monthly-alert-history]']" target="monthly-alert-directory" />
+    </div>
     <div class="surface monthly-selectors">
       <label>项目<select aria-label="项目" :data-guide="!pending && (options.length || data) ? 'monthly-project' : undefined" :value="project" @change="navigate($event, $event.target.value, month)">
         <option value="">{{ management ? '选择有预警的项目' : '选择项目' }}</option>
@@ -181,7 +207,7 @@ function variance(key) {
         <option v-for="option in options" :value="String(option.id)" :key="option.id">{{ option.code }} {{ option.name }}</option>
       </select></label>
       <p v-if="!pending && !options.length && !project && !error" class="field-hint">{{ management ? '该月暂无授权毛利预警，可换月查看。' : '该月暂无可选授权项目，可换月或刷新。' }}</p>
-      <label>月份<input aria-label="月份" :data-guide="pending ? undefined : 'monthly-month'" type="month" :value="month" @change="navigate($event, project, $event.target.value)"></label>
+      <label v-if="section !== 'budget' || !project">月份<input aria-label="月份" :data-guide="pending ? undefined : 'monthly-month'" type="month" :value="month" @change="navigate($event, project, $event.target.value)"></label>
     </div>
     <p v-if="error" class="notice role-error" role="alert">{{ error }} <button class="text-button" @click="version++">刷新数据</button></p>
     <p v-if="success" class="monthly-success" role="status">{{ success }}</p>
@@ -192,55 +218,64 @@ function variance(key) {
       <section class="surface monthly-project">
         <div><span>{{ data.project.code }}</span><h2>{{ data.project.name }}</h2></div>
         <dl v-if="!management"><div><dt>项目负责人</dt><dd>{{ data.project.lead }}</dd></div>
-          <div><dt>合同金额</dt><dd>{{ money(data.project.contract) }}</dd></div>
+          <div><dt>合同金额（台账）</dt><dd>{{ money(data.project.contract) }}</dd></div>
+          <div><dt>计划成本（台账）</dt><dd>{{ money(data.project.plannedCost) }}</dd></div>
+          <div><dt>项目类型</dt><dd>{{ data.project.projectType }}</dd></div>
+          <div><dt>收入确认方式</dt><dd>{{ data.project.revenueMethod }}</dd></div>
           <div><dt>项目周期</dt><dd>{{ data.project.start || '未登记' }} 至 {{ data.project.end || '未登记' }}</dd></div></dl>
       </section>
       <nav v-if="!management" class="monthly-tabs" aria-label="月度工作步骤">
-        <a v-for="[key, label] in tabs" :key="key" :href="href(project, month, key)" :aria-current="section === key ? 'page' : undefined" @click="confirmLeave">{{ label }}</a>
+        <a v-for="[key, label] in tabs" :key="key" :data-tutorial="'monthly-' + key + '-tab'" :href="href(project, section === 'budget' ? budgetMonth : month, key)" :aria-current="section === key ? 'page' : undefined" @click="confirmLeave">{{ label }}</a>
       </nav>
 
-      <section v-if="section === 'budget'" class="surface ledger-panel monthly-panel">
-        <div class="section-heading"><div><h2>月度收支预算</h2><p>{{ data.budgetSubmitted ? '待财务审核' : data.draft ? '草稿' : data.returned ? '已退回' : data.frozen ? '当前冻结版本' : '待编制' }}</p></div>
-          <button v-if="data.canSaveBudget && !editing" class="button" @click="editing = true">从{{ data.returned ? '退回' : '冻结' }}版本新建草稿</button></div>
-        <PageHelp :steps="account.role === 'finance' ? monthlyHelp.financeBudget : monthlyHelp.leadBudget" :terms="[terms.frozen, terms.margin]" target="monthly-budget-help" />
-        <ol class="monthly-steps" v-if="account.role === 'lead' || account.role === 'admin'"><li>确认项目资料与月份</li><li>填写收支并保存草稿</li><li>提交财务审核</li></ol>
-        <ol class="monthly-steps" v-else><li>核对各月收支和调整说明</li><li>冻结通过版本或填写原因退回</li><li>月底对照冻结预算</li></ol>
+      <section v-if="section === 'budget'" class="surface ledger-panel monthly-panel annual-budget-panel">
+        <div class="section-heading annual-budget-heading">
+          <div><h2>全年收支预算</h2><p>{{ budgetStatus }} · {{ visibleBudget ? 'B-' + visibleBudget.id : '预算版本保存后生成' }}</p></div>
+          <a v-if="final" :href="href(project, budgetMonth, 'final')" class="button" @click="confirmLeave">查看所选月决算</a>
+        </div>
+        <p>预算单位为元。合同金额和计划成本来自项目档案，供编制参照。月度金额由负责人按项目依据填写，台账金额不分摊到各月。系统未登记预算金额的含税口径，请按合同和财务要求核对。</p>
         <p v-if="data.returned" class="notice">退回原因　{{ data.returned.returnedReason }}</p>
-        <p v-if="data.frozen">冻结基线 #{{ data.frozen.id }}{{ data.frozen.lines.length ? ' · 已保留用于月度对照' : ' · 历史总额版本，暂无月度明细' }}</p>
-        <form v-if="editing" @submit.prevent="act('save-budget')">
-          <p class="field-hint">金额单位为元，填 0 或正数，最多两位小数。说明必填，最多 255 字。预算月份须在已登记的项目起止月份内，最多 120 行。</p>
-          <div class="table-scroll" tabindex="0" role="region" aria-label="月度预算录入">
-            <table class="monthly-grid"><thead><tr><th scope="col">月份</th><th v-for="[key,label] in columns" :key="key" scope="col">{{ label }}</th><th scope="col">说明</th><th scope="col">操作</th></tr></thead>
-              <tbody><tr v-for="row in rows" :key="row.month"><th scope="row">{{ row.month }}</th>
-                <td v-for="[key, label] in columns" :key="key"><input :aria-label="row.month + ' ' + label" type="number" :disabled="busy" min="0" step="0.01" required v-model="row[key]"></td>
-                <td><input :aria-label="row.month + ' 说明'" maxlength="255" v-model="row.note" :disabled="busy"></td>
-                <td><button type="button" class="text-button" :disabled="busy || data.frozen?.lines.some(x => x.month === row.month) || data.returned?.lines.some(x => x.month === row.month)" @click="rows = rows.filter(x => x.month !== row.month)">移除</button></td>
-              </tr></tbody></table>
+        <p v-if="data.frozen">冻结基线 B-{{ data.frozen.id }}{{ data.frozen.lines.length ? ' · 已保留用于月度决算' : ' · 历史总额版本，暂无月度明细' }}</p>
+        <div class="annual-budget-toolbar">
+          <button class="button" type="button" :disabled="busy || budgetMonth === '1900-01'" @click="moveMonth(-1)">上个月</button>
+          <label>查看或编辑月份<input type="month" aria-label="预算月份" data-guide="monthly-month" :value="budgetMonth" min="1900-01" max="9998-12" :disabled="busy" @change="changeBudgetMonth"></label>
+          <button class="button" type="button" :disabled="busy || budgetMonth === '9998-12'" @click="moveMonth(1)">下个月</button>
+        </div>
+        <section class="annual-budget-detail" aria-labelledby="budget-month-title">
+          <div class="section-heading"><div><h3 id="budget-month-title">{{ budgetMonth }} 月预算</h3><p>{{ frozenMonth ? '该月已有冻结基线，修订另存新版本' : outsideProject ? '超出项目登记周期' : focusRow ? budgetStatus : '尚未录入' }}</p></div>
+            <button v-if="data.canSaveBudget && !editing && !outsideProject" class="button" type="button" @click="editing = true">从{{ data.returned ? '退回' : '冻结' }}版本新建草稿</button>
           </div>
-          <div class="monthly-form-footer"><label>添加月份<input type="month" v-model="addedMonth" :min="data.project.start?.slice(0, 7) || '1900-01'" :max="data.project.end?.slice(0, 7) || '9998-12'"></label>
-            <button class="button" type="button" :disabled="!addedMonthAllowed || busy" @click="addRow">添加一行</button></div>
-          <div class="monthly-totals"><b>收入 {{ money(total.revenue / 100) }}</b><b>成本 {{ money(total.cost / 100) }}</b><b>毛利 {{ money((total.revenue - total.cost) / 100) }}</b></div>
-          <label class="monthly-note">预算编制或调整说明<textarea data-guide="monthly-budget-note" v-model="budgetNote" maxlength="255" required :disabled="busy" rows="2"></textarea></label>
-          <div class="monthly-actions"><button class="button primary" :disabled="busy || !rows.length">保存预算草稿</button>
-            <button v-if="data.draft" type="button" data-guide="monthly-budget-submit" class="button" :disabled="busy || formKey() !== baseline" @click="act('submit-budget')">提交财务审核</button></div>
-        </form>
-        <template v-else-if="visibleBudget?.lines.length">
-          <div class="table-scroll" tabindex="0" role="region" aria-label="月度预算明细"><table><thead><tr><th>月份</th><th v-for="[key,label] in columns" :key="key">{{ label }}</th><th>毛利</th><th>说明</th></tr></thead>
-            <tbody><tr v-for="row in visibleBudget.lines" :key="row.month"><th scope="row">{{ row.month }}</th><td v-for="[key] in columns" :key="key">{{ money(row[key]) }}</td>
-              <td>{{ money((Math.round(row.software_revenue * 100) + Math.round(row.hardware_revenue * 100) - Math.round(row.labor_cost * 100) - Math.round(row.procurement_cost * 100) - Math.round(row.other_cost * 100)) / 100) }}</td><td>{{ row.note || '—' }}</td></tr></tbody></table></div>
-          <p>版本说明　{{ visibleBudget.note }}</p>
-        </template>
-        <p v-else>等待项目负责人填写月度预算。</p>
+          <form v-if="editing" id="annual-budget-form" @submit.prevent="act('save-budget')">
+            <template v-if="canEditMonth && focusRow">
+              <div class="annual-budget-fields">
+                <label v-for="([key, label], index) in columns" :key="key">{{ label }}（元）<input type="number" :data-guide="index === 0 ? 'monthly-budget-amount' : undefined" min="0" max="999999999999.99" step="0.01" inputmode="decimal" required :disabled="busy" v-model="focusRow[key]"></label>
+              </div>
+              <label class="monthly-note">本月说明<input maxlength="255" :disabled="busy" v-model="focusRow.note"></label>
+              <button v-if="!retainMonth" class="text-button" type="button" :disabled="busy" @click="rows = rows.filter(row => row !== focusRow)">移除该月草稿行</button>
+            </template>
+            <p v-else-if="canEditMonth"><button class="button" type="button" :disabled="busy || rows.length >= 120" data-guide="monthly-budget-add" @click="addRow">录入该月预算</button></p>
+            <p v-else-if="frozenMonth" class="field-hint">冻结基线保留用于月度对照，预算修订须另存草稿并再次审核。</p>
+            <label class="monthly-note">预算编制或调整说明<textarea data-guide="monthly-budget-note" v-model="budgetNote" maxlength="255" required :disabled="busy" rows="2"></textarea></label>
+            <p class="field-hint">金额填 0 或正数，最多两位小数。切换月份会保留本页编辑，保存会提交全部已录入月份的草稿。填写空白或非法金额的位置后可保存。</p>
+            <div class="monthly-actions"><button class="button primary" :disabled="!canSave" data-tutorial="monthly-budget-save">保存预算草稿</button>
+              <button v-if="data.draft" type="button" data-guide="monthly-budget-submit" class="button" :disabled="busy || formKey() !== baseline" @click="act('submit-budget')">提交财务审核</button>
+              <span class="field-hint" role="status">{{ dirty ? '有尚未保存的编辑' : data.draft ? '当前草稿已保存' : '' }}</span>
+            </div>
+          </form>
+          <p v-else-if="focusRow?.note">本月说明　{{ focusRow.note }}</p>
+          <p v-else-if="!focusRow && !outsideProject && !data.canSaveBudget">等待负责人编制或提交该月预算。</p>
+        </section>
+        <div class="annual-budget-caption"><h3>{{ year }} 年预算明细</h3><p>按月份查看。表格可横向滚动，首列保持可见。毛利率按收入计算，收入为零时显示「—」。</p></div>
+        <MonthlyBudgetYear :year="year" :period="budgetMonth" :rows="rows" :frozen="data.frozen?.lines || []" :columns="columns" :start="data.project.start" :end="data.project.end" @select="budgetMonth = $event" />
+        <p v-if="!editing && visibleBudget?.note">版本说明　{{ visibleBudget.note }}</p>
         <form v-if="data.canReviewBudget" @submit.prevent="act('return-budget')">
           <label class="monthly-note">退回原因 <span class="field-hint">退回时必填，最多 255 字。</span><textarea v-model="actionNote" maxlength="255" rows="2" required></textarea></label>
           <div class="monthly-actions"><button type="button" class="button primary" data-guide="monthly-budget-freeze" :disabled="busy" @click="act('freeze')">冻结预算</button>
             <button class="button" :disabled="busy || !actionNote.trim()">退回预算</button></div>
         </form>
       </section>
-
       <section v-if="section === 'final'" class="surface ledger-panel monthly-panel">
         <div class="section-heading"><div><h2>{{ month }} 月度决算</h2><p>{{ statuses[final.review.status] }}</p></div></div>
-        <PageHelp :steps="account.role === 'lead' ? monthlyHelp.leadFinal : monthlyHelp.financeFinal" :terms="[terms.final, terms.actual, terms.allocation, terms.margin]" target="monthly-final-help" />
         <ol v-if="account.role === 'lead'" class="monthly-steps"><li>协调工时、费用和收入凭据</li><li>核对冻结预算与已入账实际</li><li>填写差额原因并提交</li></ol>
         <ol v-else class="monthly-steps"><li>完成投入入账和收入确认</li><li>核对差额原因与依据</li><li>确认或退回本月决算</li></ol>
         <div class="table-scroll" tabindex="0" role="region" aria-label="预算实际对照"><table class="monthly-comparison"><thead><tr><th>项目</th><th>冻结预算</th><th>已确认 / 已入账实际</th><th>差额</th><th v-if="final.estimate">成本估算</th></tr></thead>
@@ -261,7 +296,6 @@ function variance(key) {
 
       <section v-if="section === 'alert'" class="surface ledger-panel monthly-panel">
         <div class="section-heading"><div><h2>{{ month }} 毛利预警</h2><p v-if="alert">{{ alert.confirmed ? '已确认沟通' : alert.feedback ? '已有负责人反馈' : '待负责人反馈' }}</p></div></div>
-        <PageHelp :steps="management ? monthlyHelp.managementAlert : account.role === 'lead' ? monthlyHelp.leadAlert : ['核对冻结预算毛利与警戒线。在授权范围内查看负责人反馈及沟通记录。']" :terms="[terms.margin, terms.alert]" target="monthly-alert-help" />
         <p v-if="!alert">该月当前没有预算毛利预警。预警源于已冻结月度预算和管理员配置的警戒线。</p>
         <template v-else>
           <ol class="monthly-steps"><li>核对冻结预算毛利与警戒线</li><li>项目负责人记录原因和安排</li><li>授权管理层确认沟通</li></ol>

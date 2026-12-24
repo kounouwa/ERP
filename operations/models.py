@@ -400,6 +400,11 @@ class Budget(models.Model):
     revises = models.ForeignKey("self", verbose_name="修订版本", on_delete=models.PROTECT, null=True, blank=True,
                                 related_name="revisions")
     returned_reason = models.CharField("预算退回原因", max_length=255, blank=True)
+    withdrawn = models.BooleanField("已撤回", default=False)
+    withdrawn_at = models.DateTimeField("撤回时间", null=True, blank=True)
+    withdrawn_by = models.ForeignKey(User, verbose_name="撤回人", null=True, blank=True,
+                                     on_delete=models.PROTECT, related_name="withdrawn_budgets")
+    withdraw_reason = models.CharField("撤回原因", max_length=255, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -454,6 +459,11 @@ class Entry(models.Model):
     project_review = models.CharField(max_length=12, choices=Review.choices, default=Review.PENDING)
     resource_review = models.CharField(max_length=12, choices=Review.choices, default=Review.PENDING)
     posted = models.BooleanField(default=False)
+    withdrawn = models.BooleanField("已撤回", default=False)
+    withdrawn_at = models.DateTimeField("撤回时间", null=True, blank=True)
+    withdrawn_by = models.ForeignKey(User, verbose_name="撤回人", null=True, blank=True,
+                                     on_delete=models.PROTECT, related_name="withdrawn_entries")
+    withdraw_reason = models.CharField("撤回原因", max_length=255, blank=True)
 
     class Meta:
         verbose_name = "工时及费用填报"
@@ -561,6 +571,11 @@ class FinalAccountDraft(models.Model):
                                    related_name="updated_final_drafts")
     created_at = models.DateTimeField("创建时间", auto_now_add=True)
     updated_at = models.DateTimeField("更新时间", auto_now=True)
+    withdrawn = models.BooleanField("已撤回", default=False)
+    withdrawn_at = models.DateTimeField("撤回时间", null=True, blank=True)
+    withdrawn_by = models.ForeignKey(User, verbose_name="撤回人", null=True, blank=True,
+                                     on_delete=models.PROTECT, related_name="withdrawn_final_drafts")
+    withdraw_reason = models.CharField("撤回原因", max_length=255, blank=True)
 
     class Meta:
         verbose_name = "项目决算预填写"
@@ -618,6 +633,76 @@ class FinancialVersion(AppendOnlyRecord):
         verbose_name_plural = "财务归集版本"
         constraints = [models.UniqueConstraint(fields=("kind", "source_id", "number"),
                                                name="erp_unique_financial_version")]
+
+
+class BusinessNumberSequence(models.Model):
+    prefix = models.CharField(max_length=8, primary_key=True)
+    next_value = models.PositiveBigIntegerField()
+    started = models.BooleanField(default=False)
+
+
+class BusinessNumberReservation(models.Model):
+    prefix = models.CharField(max_length=8)
+    value = models.PositiveBigIntegerField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=('prefix', 'value'), name='erp_business_number_reserved')]
+
+
+class BusinessSubmission(models.Model):
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    scope = models.CharField(max_length=96)
+    key = models.UUIDField()
+    fingerprint = models.CharField(max_length=64)
+    response = models.JSONField(default=dict)
+    status = models.PositiveSmallIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=('user', 'scope', 'key'), name='erp_business_submission_key')]
+
+
+class BusinessDeletion(AppendOnlyRecord):
+    """Audit trail for a draft withdrawal, not a physical row removal."""
+
+    ENTITY = (
+        ('company', '公司'), ('department', '部门'), ('position', '岗位'),
+        ('cost-center', '成本中心'), ('expense-category', '费用类别'),
+        ('project', '项目'), ('assignment', '项目任职'), ('stage', '项目阶段'),
+        ('task', '项目任务'), ('allocation-rule', '分摊规则'), ('rate', '员工费率'),
+        ('budget', '预算版本'), ('entry', '工时费用'), ('allocation', '分摊批次'),
+        ('evidence', '收入凭据'), ('final-draft', '决算预填写'), ('milestone', '里程碑'),
+        ('monthly-plan', '月度成本计划'), ('staff', '人员档案'), ('appointment', '员工任职'),
+        ('department-scope', '部门授权'), ('management-scope', '管理范围'),
+    )
+    entity = models.CharField("对象类型", max_length=24, choices=ENTITY)
+    object_id = models.PositiveBigIntegerField("对象编号")
+    label = models.CharField("对象标识", max_length=120)
+    reason = models.CharField("撤回原因", max_length=255)
+    snapshot = models.JSONField("删除前快照", default=dict)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    created_at = models.DateTimeField("记录时间", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "草稿撤回审计"
+        verbose_name_plural = "草稿撤回审计"
+        indexes = [models.Index(fields=("entity", "object_id"), name="erp_deletion_target")]
+
+
+class RevenueEvidenceWithdrawal(AppendOnlyRecord):
+    """Soft-withdraw an immutable revenue evidence row without deleting it."""
+
+    evidence = models.OneToOneField(
+        RevenueEvidence, verbose_name="收入凭据", on_delete=models.PROTECT,
+        related_name="withdrawal",
+    )
+    reason = models.CharField("撤回原因", max_length=255)
+    actor = models.ForeignKey(User, verbose_name="撤回人", on_delete=models.PROTECT)
+    created_at = models.DateTimeField("撤回时间", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "收入凭据撤回"
+        verbose_name_plural = "收入凭据撤回"
 
 
 class UsageGuideResult(models.Model):

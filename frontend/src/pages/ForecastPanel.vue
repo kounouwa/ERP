@@ -1,10 +1,12 @@
 <script setup>
+import PageHelp from '../PageHelp.vue'
+import { ancillaryHelp } from '../page-tutorials'
 import { computed, ref, watch } from 'vue'
 import { api } from '../erp-api'
 import { money } from '../data'
 import ForecastHistory from './ForecastHistory.vue'
 
-const props = defineProps({ filters: Object, projects: Array, today: String })
+const props = defineProps({ filters: Object, active: Boolean, projects: Array, today: String })
 const summary = ref(null)
 const loading = ref(false)
 const error = ref('')
@@ -49,6 +51,7 @@ watch([() => props.filters.project, historyOptions], ([project, options]) => {
 <template>
   <section id="completion-forecast" class="surface ledger-panel forecast-panel" aria-labelledby="forecast-title">
     <h2 id="forecast-title">预计完工成本</h2>
+    <PageHelp title="预计完工成本" :active="active" :steps="ancillaryHelp.forecast" :anchors="['[data-tutorial=forecast-project]', '[data-tutorial=forecast-cutoff], [data-tutorial=forecast-project]']" />
     <p class="quiet">预测以项目截止日累计已入账实际成本加上同一版本的剩余工作估算计算。所选期间采用截至期末已记录的各项目最新预测。</p>
     <p v-if="loading" role="status">正在读取预计完工成本…</p>
     <p v-else-if="error" role="alert">预计完工成本读取失败。{{ error }}</p>
@@ -81,7 +84,7 @@ watch([() => props.filters.project, historyOptions], ([project, options]) => {
       </div>
     </template>
     <label v-if="historyOptions.length" class="forecast-project-select">历史和录入项目
-      <select v-model="historyProject">
+      <select v-model="historyProject" data-tutorial="forecast-project">
         <option value="">选择项目</option>
         <option v-for="[id, code, name] in historyOptions" :key="id" :value="String(id)">{{ code }} · {{ name }}</option>
       </select>

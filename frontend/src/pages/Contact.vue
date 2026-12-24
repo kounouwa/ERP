@@ -1,6 +1,10 @@
 <script setup>
+import PageHelp from '../PageHelp.vue'
+import { newSubmissionId } from '../submission'
 import { Mail, Send } from '@lucide/vue'
 import { reactive, ref } from 'vue'
+
+defineProps({ active: { type: Boolean, default: true } })
 
 const fields = [
   ['name', '联系人', 'text', 80, true], ['email', '电子邮箱', 'email', 254, true],
@@ -26,7 +30,7 @@ async function submit() {
     const token = await fetch('/api/csrf/', { cache: 'no-store' })
     if (!token.ok) throw new Error()
     const body = JSON.stringify(form)
-    if (attempt?.body !== body) attempt = { body, key: crypto.randomUUID() }
+    if (attempt?.body !== body) attempt = { body, key: newSubmissionId() }
     const response = await fetch('/api/contact-submissions/', {
       method: 'POST',
       headers: {
@@ -58,6 +62,7 @@ async function submit() {
 <template>
   <section class="surface contact">
     <div class="section-heading"><h1><Mail :size="19" />联系财务支持</h1></div>
+    <PageHelp :active="active" title="联系财务支持" :steps="['填写联系人、邮箱、主题及详细说明。可补充联系电话和单位或部门。','核对内容后提交，系统自动生成记录编号。看到编号即表示已收到。']" :anchors="['#email', '#message']" />
     <form class="contact-form" @submit.prevent="submit">
       <div v-for="[key, label, type, max, required] in fields" :key="key" :class="{ wide: key === 'subject' }">
         <label :for="key">{{ label }} <small v-if="!required">选填</small></label>

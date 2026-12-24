@@ -7,7 +7,9 @@ from django.core.exceptions import ValidationError
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
+from operations.locking import serialize_sqlite_write
 from operations.models import Role, StaffProfile
+from operations.submissions import NumberUnavailable, next_number
 
 
 class Command(BaseCommand):
@@ -21,6 +23,7 @@ class Command(BaseCommand):
         parser.add_argument("--generate", action="store_true")
         parser.add_argument("--rotate", action="store_true")
 
+    @serialize_sqlite_write
     @transaction.atomic
     def handle(self, **options):
         users = get_user_model()
@@ -48,7 +51,11 @@ class Command(BaseCommand):
         user.set_password(password)
         user.save()
         if not rotating:
-            StaffProfile.objects.create(user=user, role=options["role"], department=department)
+            try:
+                number = next_number(StaffProfile, 'employee_code', 'EMP')
+            except NumberUnavailable as exc:
+                raise CommandError(str(exc)) from exc
+            StaffProfile.objects.create(user=user, role=options["role"], department=department, employee_code=number)
         if options["generate"]:
             transaction.on_commit(lambda: self.stdout.write(f"{username}: {password}"))
         else:

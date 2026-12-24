@@ -1,4 +1,5 @@
 /* Monthly project work uses the shared workspace and table styles. */
+.monthly-flow-link { align-self: flex-start; margin-block: 6px 13px; }
 .monthly-workbench { display: grid; gap: 16px; min-width: 0; }
 .monthly-title h1 { margin: 0 0 6px; font-size: clamp(1.4rem, 3vw, 1.9rem); }
 .monthly-title p, .monthly-project dl, .monthly-queue .section-heading p, .monthly-panel .section-heading p { margin: 0; }
@@ -39,4 +40,31 @@
   .monthly-queue li { grid-template-columns: minmax(0, 1fr) auto; }
   .monthly-queue li div { grid-column: 1 / -1; }
   .monthly-steps { display: grid; }
+}
+
+.annual-budget-panel { min-inline-size: 0; }
+.annual-budget-heading, .annual-budget-toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+.annual-budget-toolbar { margin-block: 16px; }
+.annual-budget-toolbar label, .annual-budget-fields label { display: grid; gap: 6px; min-inline-size: 0; font-weight: 600; }
+.annual-budget-toolbar input { inline-size: min(100%, 12rem); }
+.annual-budget-detail { padding: clamp(12px, 2vw, 20px); border: 1px solid #dbe4ed; border-radius: 8px; background: #f7fafc; }
+.annual-budget-detail h3, .annual-budget-caption h3 { margin: 0; font-size: 1.1rem; }
+.annual-budget-detail .section-heading { flex-wrap: wrap; }
+.annual-budget-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: 12px; margin-block: 14px; }
+.annual-budget-fields input, .annual-budget-detail input { min-inline-size: 0; }
+.annual-budget-caption { margin-block: 22px 8px; }
+.annual-budget-caption p { margin: 6px 0; }
+.annual-budget-scroll { inline-size: 100%; max-height: none; }
+.annual-budget-table { border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; }
+.annual-budget-table :is(th, td) { padding: 8px 12px; white-space: nowrap; }
+.annual-budget-table :is(th, td):not(:first-child) { text-align: right; }
+.annual-budget-table thead th { background: #eff5fa; }
+.annual-budget-table :is(th[scope=row], th[rowspan]:first-child) { position: sticky; inset-inline-start: 0; z-index: 1; background: #fff; box-shadow: 1px 0 #dbe4ed; }
+.annual-budget-month { min-block-size: 30px; }
+.annual-budget-table .annual-budget-selected :is(th, td) { background: #e6f0fa; }
+.annual-budget-table tfoot :is(th, td) { font-weight: 700; background: #eff5fa; }
+@media (max-width: 420px) {
+  .annual-budget-toolbar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px; }
+  .annual-budget-toolbar .button { padding-inline: 8px; white-space: nowrap; }
+  .annual-budget-fields { grid-template-columns: minmax(0, 1fr); }
 }
