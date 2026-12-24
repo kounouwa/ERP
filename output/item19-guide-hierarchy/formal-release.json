@@ -1,0 +1,34 @@
+{
+  "oldETag": "W/\"24e-k/gwO6pf4vYdE8tVp6qKl7gmqU4\"",
+  "newETag": "W/\"24e-cPDbqvkqAv8EU1Pw9LKzYT7WFpo\"",
+  "cacheControl": "no-cache",
+  "conditionStatus": 200,
+  "apiStatus": 200,
+  "adminStatus": 200,
+  "oldAssetStatus": 200,
+  "oldAsset": "/assets/boot-WfS54c9I.js",
+  "htmlAssets": [
+    "/assets/modulepreload-polyfill-P2Xu9kJm.js",
+    "/assets/boot-ByOm09yz.js",
+    "/assets/home-fLcq9Ni8.js",
+    "/assets/boot-CAdenevO.css"
+  ],
+  "listeners": [
+    {
+      "LocalAddress": "127.0.0.1",
+      "LocalPort": 3307,
+      "OwningProcess": 31112
+    },
+    {
+      "LocalAddress": "127.0.0.1",
+      "LocalPort": 5173,
+      "OwningProcess": 11544
+    },
+    {
+      "LocalAddress": "127.0.0.1",
+      "LocalPort": 8010,
+      "OwningProcess": 33948
+    }
+  ],
+  "backupSha256": "B835B85E1E226129F9D03CCB78365B4434D58CA1986012C745E4BC2DC2A9D7AF"
+}

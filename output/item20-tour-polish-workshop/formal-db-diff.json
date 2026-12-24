@@ -1,0 +1,12 @@
+[
+  {
+    "before": 41,
+    "table": "django_migrations",
+    "after": 42
+  },
+  {
+    "before": 2,
+    "table": "operations_businessnumbersequence",
+    "after": 9
+  }
+]

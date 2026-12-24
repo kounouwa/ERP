@@ -1,0 +1,47 @@
+[
+  {
+    "width": 1440,
+    "origin": "http://127.0.0.1:5173",
+    "roles": [
+      "lead",
+      "finance",
+      "management",
+      "admin"
+    ],
+    "pages": 100,
+    "steps": 316,
+    "bad": 0,
+    "error": null,
+    "smoke": "Smoke passed"
+  },
+  {
+    "width": 390,
+    "origin": "http://127.0.0.1:5173",
+    "roles": [
+      "lead",
+      "finance",
+      "management",
+      "admin"
+    ],
+    "pages": 100,
+    "steps": 316,
+    "bad": 0,
+    "error": null,
+    "smoke": "Smoke passed"
+  },
+  {
+    "width": 320,
+    "origin": "http://127.0.0.1:5173",
+    "roles": [
+      "lead",
+      "finance",
+      "management",
+      "admin"
+    ],
+    "pages": 100,
+    "steps": 316,
+    "bad": 0,
+    "error": null,
+    "smoke": "Smoke passed"
+  }
+]

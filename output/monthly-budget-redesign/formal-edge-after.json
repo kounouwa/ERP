@@ -1,0 +1,491 @@
+[
+  {
+    "width": 1440,
+    "height": 960,
+    "project": 6,
+    "url": "http://127.0.0.1:5173/monthly/?project=6&month=2026-12",
+    "table": {
+      "outer": 1440,
+      "viewport": 1440,
+      "scrollLeft": 0,
+      "scrollWidth": 1176,
+      "clientWidth": 1176,
+      "sticky": true
+    },
+    "help": [
+      {
+        "text": "月度预算教程",
+        "width": 100.75,
+        "room": 100.75,
+        "widest": 100.75,
+        "ratio": 1,
+        "lines": 1,
+        "narrow": false,
+        "outside": false,
+        "overlap": false,
+        "clipped": false
+      },
+      {
+        "text": "查看项目负责人、合同金额和项目周期。系统优先带入已有草稿，其次是退回或冻结版明细；全年表按 12 个月展开，合",
+        "width": 579.90625,
+        "room": 559.90625,
+        "widest": 555,
+        "ratio": 0.9912373723279567,
+        "lines": 3,
+        "narrow": false,
+        "outside": false,
+        "overlap": false,
+        "clipped": false
+      },
+      {
+        "text": "在全年表选月份或点「上个月」「下个月」，在所选月录入区填软件收入、硬件收入、人力、采购和其他成本，单位元，非负",
+        "width": 579.90625,
+        "room": 559.90625,
+        "widest": 555,
+        "ratio": 0.9912373723279567,
+        "lines": 4,
+        "narrow": false,
+        "outside": false,
+        "overlap": false,
+        "clipped": false
+      },
+      {
+        "text": "必填编制或调整说明，再点「保存预算草稿」。看到「草稿」后复核再点「提交财务审核」；出现「待财务审核」时等待处理",
+        "width": 579.90625,
+        "room": 559.90625,
+        "widest": 555,
+        "ratio": 0.9912373723279567,
+        "lines": 3,
+        "narrow": false,
+        "outside": false,
+        "overlap": false,
+        "clipped": false
+      },
+      {
+        "text": "查看月度项目工作完整流程",
+        "width": 607,
+        "room": 607,
+        "widest": 180,
+        "ratio": 0.29654036243822074,
+        "lines": 1,
+        "narrow": false,
+        "outside": false,
+        "overlap": false,
+        "clipped": false
+      },
+      {
+        "text": "冻结预算",
+        "width": 607,
+        "room": 607,
+        "widest": 60,
+        "ratio": 0.09884678747940692,
+        "lines": 1,
+        "narrow": false,
+        "outside": false,
+        "overlap": false,
+        "clipped": false
+      },
+      {
+        "text": "财务审核通过后锁定的预算版本。月度决算用适用于该月的冻结明细做比较，历史总额预算可能没有月度明细。",
+        "width": 607,
+        "room": 607,
+        "widest": 600,
+        "ratio": 0.9884678747940692,
+        "lines": 2,
+        "narrow": false,
+        "outside": false,
+        "overlap": false,
+        "clipped": false
+      },
+      {
+        "text": "毛利与毛利率",
+        "width": 607,
+        "room": 607,
+        "widest": 90,
+        "ratio": 0.14827018121911037,
+        "lines": 1,
+        "narrow": false,
+        "outside": false,
+        "overlap": false,
+        "clipped": false
+      },
+      {
+        "text": "毛利 = 收入 − 成本。毛利率 = 毛利 ÷ 收入 × 100%。例如收入 100 元、成本 70 元，毛利",
+        "width": 607,
+        "room": 607,
+        "widest": 606.484375,
+        "ratio": 0.9991505354200988,
+        "lines": 2,
+        "narrow": false,
+        "outside": false,
+        "overlap": false,
+        "clipped": false
+      }
+    ],
+    "spotlight": [
+      {
+        "text": "月度预算",
+        "width": 356,
+        "room": 321,
+        "widest": 72,
+        "ratio": 0.22429906542056074,
+        "lines": 1,
+        "narrow": false,
+        "outside": false,
+        "overlap": false,
+        "clipped": false
+      },
+      {
+        "text": "在全年表选月份或点「上个月」「下个月」，在所选月录入区填软件收入、硬件收入、人力、采购和其他成本，单位元，非负",
+        "width": 356,
+        "room": 356,
+        "widest": 345,
+        "ratio": 0.9691011235955056,
+        "lines": 6,
+        "narrow": false,
+        "outside": false,
+        "overlap": false,
+        "clipped": false
+      },
+      {
+        "text": "在全年表选月份或点「上个月」「下个月」，在所选月录入区填软件收入、硬件收入、人力、采购和其他成本，单位元，非负",
+        "width": 356,
+        "room": 356,
+        "widest": 345,
+        "ratio": 0.9691011235955056,
+        "lines": 6,
+        "narrow": false,
+        "outside": false,
+        "overlap": false,
+        "clipped": false
+      }
+    ],
+    "defaultCompany": "WDERP 本机演示公司"
+  },
+  {
+    "width": 390,
+    "height": 650,
+    "project": 6,
+    "url": "http://127.0.0.1:5173/monthly/?project=6&month=2026-12",
+    "table": {
+      "outer": 390,
+      "viewport": 390,
+      "scrollLeft": 471,
+      "scrollWidth": 819,
+      "clientWidth": 348,
+      "sticky": true
+    },
+    "help": [
+      {
+        "text": "月度预算教程",
+        "width": 100.75,
+        "room": 100.75,
+        "widest": 100.75,
+        "ratio": 1,
+        "lines": 1,
+        "narrow": false,
+        "outside": false,
+        "overlap": false,
+        "clipped": false
+      },
+      {
+        "text": "查看项目负责人、合同金额和项目周期。系统优先带入已有草稿，其次是退回或冻结版明细；全年表按 12 个月展开，合",
+        "width": 285.90625,
+        "room": 265.90625,
+        "widest": 255,
+        "ratio": 0.9589846045363732,
+        "lines": 5,
+        "narrow": false,
+        "outside": false,
+        "overlap": false,
+        "clipped": false
+      },
+      {
+        "text": "在全年表选月份或点「上个月」「下个月」，在所选月录入区填软件收入、硬件收入、人力、采购和其他成本，单位元，非负",
+        "width": 285.90625,
+        "room": 265.90625,
+        "widest": 255,
+        "ratio": 0.9589846045363732,
+        "lines": 8,
+        "narrow": false,
+        "outside": false,
+        "overlap": false,
+        "clipped": false
+      },
+      {
+        "text": "必填编制或调整说明，再点「保存预算草稿」。看到「草稿」后复核再点「提交财务审核」；出现「待财务审核」时等待处理",
+        "width": 285.90625,
+        "room": 265.90625,
+        "widest": 255,
+        "ratio": 0.9589846045363732,
+        "lines": 6,
+        "narrow": false,
+        "outside": false,
+        "overlap": false,
+        "clipped": false
+      },
+      {
+        "text": "查看月度项目工作完整流程",
+        "width": 313,
+        "room": 313,
+        "widest": 180,
+        "ratio": 0.5750798722044729,
+        "lines": 1,
+        "narrow": false,
+        "outside": false,
+        "overlap": false,
+        "clipped": false
+      },
+      {
+        "text": "冻结预算",
+        "width": 313,
+        "room": 313,
+        "widest": 60,
+        "ratio": 0.19169329073482427,
+        "lines": 1,
+        "narrow": false,
+        "outside": false,
+        "overlap": false,
+        "clipped": false
+      },
+      {
+        "text": "财务审核通过后锁定的预算版本。月度决算用适用于该月的冻结明细做比较，历史总额预算可能没有月度明细。",
+        "width": 313,
+        "room": 313,
+        "widest": 300,
+        "ratio": 0.9584664536741214,
+        "lines": 3,
+        "narrow": false,
+        "outside": false,
+        "overlap": false,
+        "clipped": false
+      },
+      {
+        "text": "毛利与毛利率",
+        "width": 313,
+        "room": 313,
+        "widest": 90,
+        "ratio": 0.28753993610223644,
+        "lines": 1,
+        "narrow": false,
+        "outside": false,
+        "overlap": false,
+        "clipped": false
+      },
+      {
+        "text": "毛利 = 收入 − 成本。毛利率 = 毛利 ÷ 收入 × 100%。例如收入 100 元、成本 70 元，毛利",
+        "width": 313,
+        "room": 313,
+        "widest": 305.578125,
+        "ratio": 0.9762879392971247,
+        "lines": 4,
+        "narrow": false,
+        "outside": false,
+        "overlap": false,
+        "clipped": false
+      }
+    ],
+    "spotlight": [
+      {
+        "text": "月度预算",
+        "width": 316,
+        "room": 281,
+        "widest": 72,
+        "ratio": 0.25622775800711745,
+        "lines": 1,
+        "narrow": false,
+        "outside": false,
+        "overlap": false,
+        "clipped": false
+      },
+      {
+        "text": "在全年表选月份或点「上个月」「下个月」，在所选月录入区填软件收入、硬件收入、人力、采购和其他成本，单位元，非负",
+        "width": 316,
+        "room": 316,
+        "widest": 315,
+        "ratio": 0.9968354430379747,
+        "lines": 6,
+        "narrow": false,
+        "outside": false,
+        "overlap": false,
+        "clipped": false
+      },
+      {
+        "text": "在全年表选月份或点「上个月」「下个月」，在所选月录入区填软件收入、硬件收入、人力、采购和其他成本，单位元，非负",
+        "width": 316,
+        "room": 316,
+        "widest": 315,
+        "ratio": 0.9968354430379747,
+        "lines": 6,
+        "narrow": false,
+        "outside": false,
+        "overlap": false,
+        "clipped": false
+      }
+    ],
+    "defaultCompany": "WDERP 本机演示公司"
+  },
+  {
+    "width": 320,
+    "height": 460,
+    "project": 6,
+    "url": "http://127.0.0.1:5173/monthly/?project=6&month=2026-12",
+    "table": {
+      "outer": 320,
+      "viewport": 320,
+      "scrollLeft": 541,
+      "scrollWidth": 819,
+      "clientWidth": 278,
+      "sticky": true
+    },
+    "help": [
+      {
+        "text": "月度预算教程",
+        "width": 100.75,
+        "room": 100.75,
+        "widest": 100.75,
+        "ratio": 1,
+        "lines": 1,
+        "narrow": false,
+        "outside": false,
+        "overlap": false,
+        "clipped": false
+      },
+      {
+        "text": "查看项目负责人、合同金额和项目周期。系统优先带入已有草稿，其次是退回或冻结版明细；全年表按 12 个月展开，合",
+        "width": 215.90625,
+        "room": 195.90625,
+        "widest": 191.484375,
+        "ratio": 0.9774286170043069,
+        "lines": 7,
+        "narrow": false,
+        "outside": false,
+        "overlap": false,
+        "clipped": false
+      },
+      {
+        "text": "在全年表选月份或点「上个月」「下个月」，在所选月录入区填软件收入、硬件收入、人力、采购和其他成本，单位元，非负",
+        "width": 215.90625,
+        "room": 195.90625,
+        "widest": 180,
+        "ratio": 0.9188068272451747,
+        "lines": 11,
+        "narrow": false,
+        "outside": false,
+        "overlap": false,
+        "clipped": false
+      },
+      {
+        "text": "必填编制或调整说明，再点「保存预算草稿」。看到「草稿」后复核再点「提交财务审核」；出现「待财务审核」时等待处理",
+        "width": 215.90625,
+        "room": 195.90625,
+        "widest": 180,
+        "ratio": 0.9188068272451747,
+        "lines": 8,
+        "narrow": false,
+        "outside": false,
+        "overlap": false,
+        "clipped": false
+      },
+      {
+        "text": "查看月度项目工作完整流程",
+        "width": 243,
+        "room": 243,
+        "widest": 180,
+        "ratio": 0.7407407407407407,
+        "lines": 1,
+        "narrow": false,
+        "outside": false,
+        "overlap": false,
+        "clipped": false
+      },
+      {
+        "text": "冻结预算",
+        "width": 243,
+        "room": 243,
+        "widest": 60,
+        "ratio": 0.24691358024691357,
+        "lines": 1,
+        "narrow": false,
+        "outside": false,
+        "overlap": false,
+        "clipped": false
+      },
+      {
+        "text": "财务审核通过后锁定的预算版本。月度决算用适用于该月的冻结明细做比较，历史总额预算可能没有月度明细。",
+        "width": 243,
+        "room": 243,
+        "widest": 240,
+        "ratio": 0.9876543209876543,
+        "lines": 4,
+        "narrow": false,
+        "outside": false,
+        "overlap": false,
+        "clipped": false
+      },
+      {
+        "text": "毛利与毛利率",
+        "width": 243,
+        "room": 243,
+        "widest": 90,
+        "ratio": 0.37037037037037035,
+        "lines": 1,
+        "narrow": false,
+        "outside": false,
+        "overlap": false,
+        "clipped": false
+      },
+      {
+        "text": "毛利 = 收入 − 成本。毛利率 = 毛利 ÷ 收入 × 100%。例如收入 100 元、成本 70 元，毛利",
+        "width": 243,
+        "room": 243,
+        "widest": 240.015625,
+        "ratio": 0.987718621399177,
+        "lines": 5,
+        "narrow": false,
+        "outside": false,
+        "overlap": false,
+        "clipped": false
+      }
+    ],
+    "spotlight": [
+      {
+        "text": "月度预算",
+        "width": 262,
+        "room": 227,
+        "widest": 72,
+        "ratio": 0.31718061674008813,
+        "lines": 1,
+        "narrow": false,
+        "outside": false,
+        "overlap": false,
+        "clipped": false
+      },
+      {
+        "text": "在全年表选月份或点「上个月」「下个月」，在所选月录入区填软件收入、硬件收入、人力、采购和其他成本，单位元，非负",
+        "width": 262,
+        "room": 262,
+        "widest": 255,
+        "ratio": 0.9732824427480916,
+        "lines": 8,
+        "narrow": false,
+        "outside": false,
+        "overlap": false,
+        "clipped": false
+      },
+      {
+        "text": "在全年表选月份或点「上个月」「下个月」，在所选月录入区填软件收入、硬件收入、人力、采购和其他成本，单位元，非负",
+        "width": 262,
+        "room": 262,
+        "widest": 255,
+        "ratio": 0.9732824427480916,
+        "lines": 8,
+        "narrow": false,
+        "outside": false,
+        "overlap": false,
+        "clipped": false
+      }
+    ],
+    "defaultCompany": "WDERP 本机演示公司"
+  }
+]

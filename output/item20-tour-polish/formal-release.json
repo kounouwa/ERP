@@ -1,0 +1,35 @@
+{
+  "conditionStatus": 200,
+  "oldETag": "W/\"28f-DUXeWdaMR6eXrfnSIopSbBRdOco\"",
+  "newETag": "W/\"28f-Sh2xKS95BCdRBe26mh2Z+bqA41w\"",
+  "cacheControl": "no-cache",
+  "proxyStatus": 200,
+  "directStatus": 200,
+  "adminStatus": 200,
+  "legacyItem19AssetStatus": 200,
+  "htmlAssets": [
+    "/assets/spotlight-DEuF_s0d.js",
+    "/assets/boot-ByYWtY98.js",
+    "/assets/home-BNUeJsDi.js",
+    "/assets/spotlight-B3r870uJ.css",
+    "/assets/boot-Dru_gIkQ.css"
+  ],
+  "listeners": [
+    {
+      "LocalAddress": "127.0.0.1",
+      "LocalPort": 3307,
+      "OwningProcess": 31112
+    },
+    {
+      "LocalAddress": "127.0.0.1",
+      "LocalPort": 5173,
+      "OwningProcess": 38548
+    },
+    {
+      "LocalAddress": "127.0.0.1",
+      "LocalPort": 8010,
+      "OwningProcess": 16048
+    }
+  ],
+  "backupSha256": "C15C0D54786314F704C87816D14E95FB7F0DA483E88F582DCE48B92B7F0A08C1"
+}

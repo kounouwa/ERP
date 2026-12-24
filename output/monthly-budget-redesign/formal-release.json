@@ -1,0 +1,54 @@
+{
+  "etag": "W/\"28f-HlkPf5/rJU6enpTNMbd++WhMv1k\"",
+  "oldEtag": "W/\"28f-Sh2xKS95BCdRBe26mh2Z+bqA41w\"",
+  "cacheControl": "no-cache",
+  "bundle": "/assets/boot-B67IR7yU.js",
+  "previousDist": "D:/ERP/instance/item20-tour-polish-workshop/previous-dist",
+  "endpoints": [
+    {
+      "status": 200,
+      "url": "http://127.0.0.1:5173/"
+    },
+    {
+      "status": 200,
+      "url": "http://127.0.0.1:5173/monthly/"
+    },
+    {
+      "status": 200,
+      "url": "http://127.0.0.1:5173/guide/"
+    },
+    {
+      "status": 200,
+      "url": "http://127.0.0.1:5173/api/erp/session/"
+    },
+    {
+      "status": 200,
+      "url": "http://127.0.0.1:8010/api/erp/session/"
+    },
+    {
+      "status": 200,
+      "url": "http://127.0.0.1:5173/admin/login/"
+    },
+    {
+      "status": 200,
+      "url": "http://127.0.0.1:5173/assets/boot-ByYWtY98.js"
+    }
+  ],
+  "listeners": [
+    {
+      "LocalAddress": "127.0.0.1",
+      "LocalPort": 8010,
+      "OwningProcess": 18412
+    },
+    {
+      "LocalAddress": "127.0.0.1",
+      "LocalPort": 5173,
+      "OwningProcess": 33860
+    },
+    {
+      "LocalAddress": "127.0.0.1",
+      "LocalPort": 3307,
+      "OwningProcess": 31024
+    }
+  ]
+}

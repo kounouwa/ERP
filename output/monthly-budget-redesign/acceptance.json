@@ -1,0 +1,491 @@
+{
+  "fixture": {
+    "project": 1,
+    "period": "2026-11",
+    "second": "2026-10"
+  },
+  "actions": [
+    {
+      "endpoint": "monthly/projects/1/save-budget",
+      "status": 409
+    },
+    {
+      "endpoint": "actions/entry",
+      "status": 200,
+      "id": 1
+    },
+    {
+      "endpoint": "actions/review",
+      "status": 200,
+      "id": 1
+    },
+    {
+      "endpoint": "actions/review",
+      "status": 200,
+      "id": 1
+    },
+    {
+      "endpoint": "actions/post",
+      "status": 200,
+      "id": 1
+    },
+    {
+      "endpoint": "actions/entry",
+      "status": 200,
+      "id": 2
+    },
+    {
+      "endpoint": "actions/review",
+      "status": 200,
+      "id": 2
+    },
+    {
+      "endpoint": "actions/review",
+      "status": 200,
+      "id": 2
+    },
+    {
+      "endpoint": "actions/post",
+      "status": 200,
+      "id": 2
+    },
+    {
+      "endpoint": "actions/entry",
+      "status": 200,
+      "id": 3
+    },
+    {
+      "endpoint": "actions/review",
+      "status": 200,
+      "id": 3
+    },
+    {
+      "endpoint": "actions/review",
+      "status": 200,
+      "id": 3
+    },
+    {
+      "endpoint": "actions/post",
+      "status": 200,
+      "id": 3
+    },
+    {
+      "endpoint": "actions/entry",
+      "status": 200,
+      "id": 4
+    },
+    {
+      "endpoint": "actions/review",
+      "status": 200,
+      "id": 4
+    },
+    {
+      "endpoint": "actions/review",
+      "status": 200,
+      "id": 4
+    },
+    {
+      "endpoint": "actions/post",
+      "status": 200,
+      "id": 4
+    },
+    {
+      "endpoint": "actions/entry",
+      "status": 200,
+      "id": 5
+    },
+    {
+      "endpoint": "actions/review",
+      "status": 200,
+      "id": 5
+    },
+    {
+      "endpoint": "actions/review",
+      "status": 200,
+      "id": 5
+    },
+    {
+      "endpoint": "actions/post",
+      "status": 200,
+      "id": 5
+    },
+    {
+      "endpoint": "revenue/actions/evidence",
+      "status": 201,
+      "id": 1
+    },
+    {
+      "endpoint": "revenue/actions/recognize",
+      "status": 201,
+      "id": 1
+    },
+    {
+      "endpoint": "revenue/actions/recognize",
+      "status": 201,
+      "id": 2
+    },
+    {
+      "endpoint": "monthly/projects/1/submit-final",
+      "status": 201,
+      "id": 38
+    },
+    {
+      "endpoint": "monthly/projects/1/confirm-final",
+      "status": 201,
+      "id": 39
+    },
+    {
+      "endpoint": "actions/entry",
+      "status": 200,
+      "id": 6
+    },
+    {
+      "endpoint": "actions/review",
+      "status": 200,
+      "id": 6
+    },
+    {
+      "endpoint": "actions/review",
+      "status": 200,
+      "id": 6
+    },
+    {
+      "endpoint": "actions/post",
+      "status": 200,
+      "id": 6
+    },
+    {
+      "endpoint": "actions/entry",
+      "status": 200,
+      "id": 7
+    },
+    {
+      "endpoint": "actions/review",
+      "status": 200,
+      "id": 7
+    },
+    {
+      "endpoint": "actions/review",
+      "status": 200,
+      "id": 7
+    },
+    {
+      "endpoint": "actions/post",
+      "status": 200,
+      "id": 7
+    },
+    {
+      "endpoint": "actions/entry",
+      "status": 200,
+      "id": 8
+    },
+    {
+      "endpoint": "actions/review",
+      "status": 200,
+      "id": 8
+    },
+    {
+      "endpoint": "actions/review",
+      "status": 200,
+      "id": 8
+    },
+    {
+      "endpoint": "actions/post",
+      "status": 200,
+      "id": 8
+    },
+    {
+      "endpoint": "actions/entry",
+      "status": 200,
+      "id": 9
+    },
+    {
+      "endpoint": "actions/review",
+      "status": 200,
+      "id": 9
+    },
+    {
+      "endpoint": "actions/review",
+      "status": 200,
+      "id": 9
+    },
+    {
+      "endpoint": "actions/post",
+      "status": 200,
+      "id": 9
+    },
+    {
+      "endpoint": "actions/entry",
+      "status": 200,
+      "id": 10
+    },
+    {
+      "endpoint": "actions/review",
+      "status": 200,
+      "id": 10
+    },
+    {
+      "endpoint": "actions/review",
+      "status": 200,
+      "id": 10
+    },
+    {
+      "endpoint": "actions/post",
+      "status": 200,
+      "id": 10
+    },
+    {
+      "endpoint": "actions/entry",
+      "status": 200,
+      "id": 11
+    },
+    {
+      "endpoint": "actions/review",
+      "status": 200,
+      "id": 11
+    },
+    {
+      "endpoint": "actions/review",
+      "status": 200,
+      "id": 11
+    },
+    {
+      "endpoint": "actions/post",
+      "status": 200,
+      "id": 11
+    },
+    {
+      "endpoint": "actions/entry",
+      "status": 200,
+      "id": 12
+    },
+    {
+      "endpoint": "actions/review",
+      "status": 200,
+      "id": 12
+    },
+    {
+      "endpoint": "actions/review",
+      "status": 200,
+      "id": 12
+    },
+    {
+      "endpoint": "actions/post",
+      "status": 200,
+      "id": 12
+    },
+    {
+      "endpoint": "actions/entry",
+      "status": 200,
+      "id": 13
+    },
+    {
+      "endpoint": "actions/review",
+      "status": 200,
+      "id": 13
+    },
+    {
+      "endpoint": "actions/review",
+      "status": 200,
+      "id": 13
+    },
+    {
+      "endpoint": "actions/post",
+      "status": 200,
+      "id": 13
+    },
+    {
+      "endpoint": "revenue/actions/evidence",
+      "status": 201,
+      "id": 2
+    },
+    {
+      "endpoint": "revenue/actions/recognize",
+      "status": 201,
+      "id": 3
+    },
+    {
+      "endpoint": "monthly/projects/1/submit-final",
+      "status": 201,
+      "id": 88
+    },
+    {
+      "endpoint": "monthly/projects/1/confirm-final",
+      "status": 201,
+      "id": 89
+    }
+  ],
+  "screenshots": [
+    "01-desktop-annual-before-entry",
+    "02-desktop-two-month-draft",
+    "03-finance-returned",
+    "04-finance-frozen-annual",
+    "05-mobile-frozen-annual",
+    "06-mobile-editable-fields",
+    "07-actual-income-addition-unchanged-labor",
+    "08-actual-cost-overrun"
+  ],
+  "errors": [],
+  "frozen": {
+    "id": 2,
+    "note": "已核对并补齐采购依据",
+    "returnedReason": "",
+    "version": 6,
+    "frozenAt": "2026-12-23T09:34:33.745Z",
+    "lines": [
+      {
+        "month": "2026-10",
+        "software_revenue": "80000.00",
+        "hardware_revenue": "10000.00",
+        "labor_cost": "12000.00",
+        "procurement_cost": "5000.00",
+        "other_cost": "1000.00",
+        "note": "独立月份成本超预算对比"
+      },
+      {
+        "month": "2026-11",
+        "software_revenue": "100000.00",
+        "hardware_revenue": "20000.00",
+        "labor_cost": "20000.00",
+        "procurement_cost": "10000.00",
+        "other_cost": "0.00",
+        "note": "软件定制与配套硬件预算"
+      }
+    ]
+  },
+  "2026-11": {
+    "budget": {
+      "software": "100000.00",
+      "hardware": "20000.00",
+      "revenue": "120000.00",
+      "labor": "20000.00",
+      "direct": "10000.00",
+      "other": "0.00",
+      "cost": "30000.00",
+      "gross": "90000.00",
+      "margin": "75.00"
+    },
+    "budgetId": 2,
+    "actual": {
+      "revenue": "150000.00",
+      "labor": "20000.00",
+      "direct": "10000.00",
+      "other": "0.00",
+      "cost": "30000.00",
+      "gross": "120000.00",
+      "margin": "80.00"
+    },
+    "counts": {
+      "pendingAllocations": 0,
+      "pendingEntries": 0,
+      "pendingRevenue": 0,
+      "undated": 0,
+      "costRecords": 10,
+      "revenueRecords": 2,
+      "readyToPost": 0
+    },
+    "estimate": null,
+    "blocked": false,
+    "monthEnded": true,
+    "token": "d08c37b50ce97cbbdf35276c61c1046c70bd81ad",
+    "review": {
+      "status": "confirmed",
+      "notes": [
+        {
+          "id": 38,
+          "action": "submitted",
+          "actor": "项目负责人",
+          "at": "2026-12-23T09:34:43.119Z",
+          "note": "月中增补五万元已签收，人力未增加。",
+          "current": true
+        },
+        {
+          "id": 39,
+          "action": "confirmed",
+          "actor": "财务审核",
+          "at": "2026-12-23T09:34:43.161Z",
+          "note": "核对冻结预算及已入账确认依据。",
+          "current": true
+        }
+      ],
+      "current": {
+        "id": 39,
+        "action": "confirmed",
+        "actor": "财务审核",
+        "at": "2026-12-23T09:34:43.161Z",
+        "note": "核对冻结预算及已入账确认依据。",
+        "current": true
+      }
+    },
+    "canSubmit": false,
+    "canDecide": false
+  },
+  "2026-10": {
+    "budget": {
+      "software": "80000.00",
+      "hardware": "10000.00",
+      "revenue": "90000.00",
+      "labor": "12000.00",
+      "direct": "5000.00",
+      "other": "1000.00",
+      "cost": "18000.00",
+      "gross": "72000.00",
+      "margin": "80.00"
+    },
+    "budgetId": 2,
+    "actual": {
+      "revenue": "90000.00",
+      "labor": "32000.00",
+      "direct": "24000.00",
+      "other": "0.00",
+      "cost": "56000.00",
+      "gross": "34000.00",
+      "margin": "37.78"
+    },
+    "counts": {
+      "pendingAllocations": 0,
+      "pendingEntries": 0,
+      "pendingRevenue": 0,
+      "undated": 0,
+      "costRecords": 16,
+      "revenueRecords": 1,
+      "readyToPost": 0
+    },
+    "estimate": null,
+    "blocked": false,
+    "monthEnded": true,
+    "token": "e7e4c63ad10899f9edbd6799ed8090af592b25c7",
+    "review": {
+      "status": "confirmed",
+      "notes": [
+        {
+          "id": 88,
+          "action": "submitted",
+          "actor": "项目负责人",
+          "at": "2026-12-23T09:34:45.124Z",
+          "note": "工时和采购超过预算，已核对实际依据。",
+          "current": true
+        },
+        {
+          "id": 89,
+          "action": "confirmed",
+          "actor": "财务审核",
+          "at": "2026-12-23T09:34:45.180Z",
+          "note": "核对冻结预算及已入账确认依据。",
+          "current": true
+        }
+      ],
+      "current": {
+        "id": 89,
+        "action": "confirmed",
+        "actor": "财务审核",
+        "at": "2026-12-23T09:34:45.180Z",
+        "note": "核对冻结预算及已入账确认依据。",
+        "current": true
+      }
+    },
+    "canSubmit": false,
+    "canDecide": false
+  },
+  "passed": true
+}

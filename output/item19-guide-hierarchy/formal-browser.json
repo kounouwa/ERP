@@ -1,0 +1,1556 @@
+{
+  "mode": "formal",
+  "origin": "http://127.0.0.1:5173",
+  "roles": {
+    "lead": {
+      "pages": [
+        {
+          "href": "/",
+          "key": "首页预算与成本",
+          "count": 2,
+          "anchor": {
+            "tag": "INPUT",
+            "guide": "dashboard-period",
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/contact/",
+          "key": "联系财务支持",
+          "count": 2,
+          "anchor": {
+            "tag": "INPUT",
+            "guide": null,
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/projects/",
+          "key": "项目管理",
+          "count": 1,
+          "anchor": {
+            "tag": "INPUT",
+            "guide": "project-search",
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/budgets/",
+          "key": "预算管理",
+          "count": 3,
+          "anchor": {
+            "tag": "SELECT",
+            "guide": "budget-status",
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/timesheets/",
+          "key": "工时与费用",
+          "count": 4,
+          "anchor": {
+            "tag": "SELECT",
+            "guide": "entry-status",
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/costs/",
+          "key": "财务核算",
+          "count": 1,
+          "anchor": {
+            "tag": "SELECT",
+            "guide": "cost-filter",
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/monthly/",
+          "key": "月度待办与筛选",
+          "count": 7,
+          "anchor": {
+            "tag": "INPUT",
+            "guide": "monthly-month",
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/monthly/",
+          "key": "月度预算",
+          "count": 3,
+          "anchor": {
+            "tag": "INPUT",
+            "guide": "monthly-month",
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/monthly/",
+          "key": "月度决算",
+          "count": 2,
+          "anchor": {
+            "tag": "INPUT",
+            "guide": "monthly-month",
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/monthly/",
+          "key": "毛利预警",
+          "count": 1,
+          "anchor": {
+            "tag": "INPUT",
+            "guide": "monthly-month",
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/reports/?kind=project",
+          "key": "项目成本",
+          "count": 3,
+          "anchor": {
+            "tag": "SELECT",
+            "guide": null,
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/reports/?kind=budget",
+          "key": "预算执行",
+          "count": 3,
+          "anchor": {
+            "tag": "SELECT",
+            "guide": null,
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/reports/?kind=person",
+          "key": "人员工时成本",
+          "count": 3,
+          "anchor": {
+            "tag": "SELECT",
+            "guide": null,
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/reports/?kind=expense",
+          "key": "费用统计",
+          "count": 3,
+          "anchor": {
+            "tag": "SELECT",
+            "guide": null,
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/final-accounts/",
+          "key": "项目决算",
+          "count": 3,
+          "anchor": {
+            "tag": "SELECT",
+            "guide": null,
+            "disabled": false
+          },
+          "fits": true
+        }
+      ],
+      "errors": [],
+      "tours": [
+        {
+          "step": "确定项目和任务",
+          "target": "project-search",
+          "fits": true,
+          "overlaps": false,
+          "controlsReachable": true
+        },
+        {
+          "step": "编制月度预算",
+          "target": "monthly-budget-directory",
+          "fits": true,
+          "overlaps": false,
+          "controlsReachable": true
+        },
+        {
+          "step": "编制月度预算",
+          "target": "monthly-budget-directory",
+          "fits": true,
+          "overlaps": false,
+          "controlsReachable": true
+        },
+        {
+          "step": "审核工时、采购及费用",
+          "target": "entry-status",
+          "fits": true,
+          "overlaps": false,
+          "controlsReachable": true
+        },
+        {
+          "step": "跟进月底差额和毛利预警",
+          "target": "monthly-overview-help",
+          "fits": true,
+          "overlaps": false,
+          "controlsReachable": true
+        },
+        {
+          "step": "查看预算执行",
+          "target": "report-apply",
+          "fits": true,
+          "overlaps": false,
+          "controlsReachable": true
+        }
+      ],
+      "automatic": true,
+      "directory": [
+        [
+          "/projects/",
+          "确定项目和任务"
+        ],
+        [
+          "/monthly/",
+          "编制月度预算"
+        ],
+        [
+          "/timesheets/?queue=review",
+          "审核工时、采购及费用"
+        ],
+        [
+          "/monthly/",
+          "跟进月底差额和毛利预警"
+        ],
+        [
+          "/reports/?kind=budget",
+          "查看预算执行"
+        ],
+        [
+          "/monthly/",
+          "月度项目工作"
+        ],
+        [
+          "/projects/",
+          "项目管理"
+        ],
+        [
+          "/budgets/",
+          "预算管理"
+        ],
+        [
+          "/timesheets/",
+          "工时与费用"
+        ],
+        [
+          "/costs/",
+          "财务核算"
+        ],
+        [
+          "/reports/?kind=project",
+          "项目成本"
+        ],
+        [
+          "/reports/?kind=budget",
+          "预算执行"
+        ],
+        [
+          "/reports/?kind=person",
+          "人员工时成本"
+        ],
+        [
+          "/reports/?kind=expense",
+          "费用统计"
+        ],
+        [
+          "/final-accounts/",
+          "项目决算"
+        ]
+      ],
+      "allowedMenus": [
+        "home",
+        "projects",
+        "budgets",
+        "timesheets",
+        "costs",
+        "reports",
+        "monthly"
+      ],
+      "allowedReports": [
+        "project",
+        "budget",
+        "person",
+        "expense",
+        "final"
+      ],
+      "reloadedPrompt": true,
+      "existingRoleTour": "查看项目负责人的待办"
+    },
+    "finance": {
+      "pages": [
+        {
+          "href": "/",
+          "key": "首页预算与成本",
+          "count": 2,
+          "anchor": {
+            "tag": "INPUT",
+            "guide": "dashboard-period",
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/",
+          "key": "经营视图",
+          "count": 1,
+          "anchor": {
+            "tag": "SELECT",
+            "guide": "operations-quarter",
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/",
+          "key": "收入凭据与确认",
+          "count": 2,
+          "anchor": null,
+          "fits": true
+        },
+        {
+          "href": "/",
+          "key": "预计完工成本",
+          "count": 2,
+          "anchor": null,
+          "fits": true
+        },
+        {
+          "href": "/contact/",
+          "key": "联系财务支持",
+          "count": 2,
+          "anchor": {
+            "tag": "INPUT",
+            "guide": null,
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/projects/",
+          "key": "项目管理",
+          "count": 1,
+          "anchor": {
+            "tag": "INPUT",
+            "guide": "project-search",
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/projects/",
+          "key": "项目计划维护",
+          "count": 2,
+          "anchor": null,
+          "fits": true
+        },
+        {
+          "href": "/budgets/",
+          "key": "预算管理",
+          "count": 2,
+          "anchor": {
+            "tag": "SELECT",
+            "guide": "budget-status",
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/timesheets/",
+          "key": "工时与费用",
+          "count": 4,
+          "anchor": {
+            "tag": "SELECT",
+            "guide": "entry-status",
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/costs/",
+          "key": "财务核算",
+          "count": 1,
+          "anchor": {
+            "tag": "SELECT",
+            "guide": "cost-filter",
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/costs/",
+          "key": "间接成本分摊",
+          "count": 2,
+          "anchor": {
+            "tag": "BUTTON",
+            "guide": "new-allocation",
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/costs/",
+          "key": "项目最终决算",
+          "count": 2,
+          "anchor": null,
+          "fits": true
+        },
+        {
+          "href": "/organization/?tab=departments",
+          "key": "部门",
+          "count": 3,
+          "anchor": {
+            "tag": "BUTTON",
+            "guide": "org-tab",
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/organization/?tab=companies",
+          "key": "公司",
+          "count": 3,
+          "anchor": {
+            "tag": "BUTTON",
+            "guide": "org-tab",
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/organization/?tab=staff",
+          "key": "员工档案",
+          "count": 3,
+          "anchor": {
+            "tag": "BUTTON",
+            "guide": "org-tab",
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/organization/?tab=appointments",
+          "key": "任职记录",
+          "count": 3,
+          "anchor": {
+            "tag": "BUTTON",
+            "guide": "org-tab",
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/organization/?tab=positions",
+          "key": "岗位",
+          "count": 3,
+          "anchor": {
+            "tag": "BUTTON",
+            "guide": "org-tab",
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/organization/?tab=costCenters",
+          "key": "成本中心",
+          "count": 3,
+          "anchor": {
+            "tag": "BUTTON",
+            "guide": "org-tab",
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/organization/?tab=projects",
+          "key": "项目档案",
+          "count": 3,
+          "anchor": {
+            "tag": "BUTTON",
+            "guide": "org-tab",
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/organization/?tab=assignments",
+          "key": "项目成员与角色",
+          "count": 3,
+          "anchor": {
+            "tag": "BUTTON",
+            "guide": "org-tab",
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/organization/?tab=stages",
+          "key": "项目阶段",
+          "count": 3,
+          "anchor": {
+            "tag": "BUTTON",
+            "guide": "org-tab",
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/organization/?tab=tasks",
+          "key": "项目任务",
+          "count": 3,
+          "anchor": {
+            "tag": "BUTTON",
+            "guide": "org-tab",
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/organization/?tab=expenseCategories",
+          "key": "费用类别",
+          "count": 3,
+          "anchor": {
+            "tag": "BUTTON",
+            "guide": "org-tab",
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/organization/?tab=allocationRules",
+          "key": "分摊规则",
+          "count": 3,
+          "anchor": {
+            "tag": "BUTTON",
+            "guide": "org-tab",
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/monthly/",
+          "key": "月度待办与筛选",
+          "count": 5,
+          "anchor": {
+            "tag": "INPUT",
+            "guide": "monthly-month",
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/monthly/",
+          "key": "月度预算",
+          "count": 2,
+          "anchor": {
+            "tag": "INPUT",
+            "guide": "monthly-month",
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/monthly/",
+          "key": "月度决算",
+          "count": 2,
+          "anchor": {
+            "tag": "INPUT",
+            "guide": "monthly-month",
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/monthly/",
+          "key": "毛利预警",
+          "count": 1,
+          "anchor": {
+            "tag": "INPUT",
+            "guide": "monthly-month",
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/reports/?kind=company",
+          "key": "公司综合",
+          "count": 3,
+          "anchor": {
+            "tag": "SELECT",
+            "guide": null,
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/reports/?kind=department",
+          "key": "部门成本",
+          "count": 3,
+          "anchor": {
+            "tag": "SELECT",
+            "guide": null,
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/reports/?kind=project",
+          "key": "项目成本",
+          "count": 3,
+          "anchor": {
+            "tag": "SELECT",
+            "guide": null,
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/reports/?kind=budget",
+          "key": "预算执行",
+          "count": 3,
+          "anchor": {
+            "tag": "SELECT",
+            "guide": null,
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/reports/?kind=person",
+          "key": "人员工时成本",
+          "count": 3,
+          "anchor": {
+            "tag": "SELECT",
+            "guide": null,
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/reports/?kind=expense",
+          "key": "费用统计",
+          "count": 3,
+          "anchor": {
+            "tag": "SELECT",
+            "guide": null,
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/reports/?kind=allocation",
+          "key": "分摊明细",
+          "count": 3,
+          "anchor": {
+            "tag": "SELECT",
+            "guide": null,
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/final-accounts/",
+          "key": "项目决算",
+          "count": 3,
+          "anchor": {
+            "tag": "SELECT",
+            "guide": null,
+            "disabled": false
+          },
+          "fits": true
+        }
+      ],
+      "errors": [],
+      "tours": [
+        {
+          "step": "审核预算并冻结",
+          "target": "monthly-budget-directory",
+          "fits": true,
+          "overlaps": false,
+          "controlsReachable": true
+        },
+        {
+          "step": "审核依据齐备后入账",
+          "target": "entry-status",
+          "fits": true,
+          "overlaps": false,
+          "controlsReachable": true
+        }
+      ],
+      "automatic": true,
+      "directory": [
+        [
+          "/monthly/",
+          "审核预算并冻结"
+        ],
+        [
+          "/timesheets/?queue=post",
+          "审核依据齐备后入账"
+        ],
+        [
+          "/#revenue-evidence",
+          "录入收入凭据及确认实际"
+        ],
+        [
+          "/costs/",
+          "核算分摊和项目最终决算"
+        ],
+        [
+          "/monthly/",
+          "确认月度决算"
+        ],
+        [
+          "/reports/?kind=company",
+          "复查财务报表"
+        ],
+        [
+          "/monthly/",
+          "月度项目工作"
+        ],
+        [
+          "/organization/",
+          "组织管理"
+        ],
+        [
+          "/projects/",
+          "项目管理"
+        ],
+        [
+          "/budgets/",
+          "预算管理"
+        ],
+        [
+          "/timesheets/",
+          "工时与费用"
+        ],
+        [
+          "/costs/",
+          "财务核算"
+        ],
+        [
+          "/projects/#project-planning",
+          "项目计划维护"
+        ],
+        [
+          "/#operations-view",
+          "经营视图"
+        ],
+        [
+          "/#revenue-evidence",
+          "收入凭据与确认"
+        ],
+        [
+          "/#completion-forecast",
+          "预计完工成本"
+        ],
+        [
+          "/reports/?kind=company",
+          "公司综合"
+        ],
+        [
+          "/reports/?kind=department",
+          "部门成本"
+        ],
+        [
+          "/reports/?kind=project",
+          "项目成本"
+        ],
+        [
+          "/reports/?kind=budget",
+          "预算执行"
+        ],
+        [
+          "/reports/?kind=person",
+          "人员工时成本"
+        ],
+        [
+          "/reports/?kind=expense",
+          "费用统计"
+        ],
+        [
+          "/reports/?kind=allocation",
+          "分摊明细"
+        ],
+        [
+          "/final-accounts/",
+          "项目决算"
+        ]
+      ],
+      "allowedMenus": [
+        "home",
+        "organization",
+        "projects",
+        "budgets",
+        "timesheets",
+        "costs",
+        "reports",
+        "monthly"
+      ],
+      "allowedReports": [
+        "company",
+        "department",
+        "project",
+        "budget",
+        "person",
+        "expense",
+        "allocation",
+        "final"
+      ],
+      "reloadedPrompt": false,
+      "existingRoleTour": "查看财务的月度审核待办"
+    },
+    "management": {
+      "pages": [
+        {
+          "href": "/",
+          "key": "经营视图",
+          "count": 1,
+          "anchor": {
+            "tag": "SELECT",
+            "guide": "operations-quarter",
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/contact/",
+          "key": "联系财务支持",
+          "count": 2,
+          "anchor": {
+            "tag": "INPUT",
+            "guide": null,
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/monthly/",
+          "key": "预警待办与筛选",
+          "count": 3,
+          "anchor": {
+            "tag": "INPUT",
+            "guide": "monthly-month",
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/monthly/",
+          "key": "毛利预警",
+          "count": 2,
+          "anchor": {
+            "tag": "INPUT",
+            "guide": "monthly-month",
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/reports/?kind=company",
+          "key": "公司综合",
+          "count": 3,
+          "anchor": {
+            "tag": "SELECT",
+            "guide": null,
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/reports/?kind=department",
+          "key": "部门成本",
+          "count": 3,
+          "anchor": {
+            "tag": "SELECT",
+            "guide": null,
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/reports/?kind=project",
+          "key": "项目成本",
+          "count": 3,
+          "anchor": {
+            "tag": "SELECT",
+            "guide": null,
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/reports/?kind=budget",
+          "key": "预算执行",
+          "count": 3,
+          "anchor": {
+            "tag": "SELECT",
+            "guide": null,
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/final-accounts/",
+          "key": "项目决算",
+          "count": 3,
+          "anchor": {
+            "tag": "SELECT",
+            "guide": null,
+            "disabled": false
+          },
+          "fits": true
+        }
+      ],
+      "errors": [],
+      "tours": [
+        {
+          "step": "从首页查看经营待办",
+          "target": "home-monthly",
+          "fits": true,
+          "overlaps": false,
+          "controlsReachable": true
+        },
+        {
+          "step": "跟进毛利预警",
+          "target": "monthly-alert-directory",
+          "fits": true,
+          "overlaps": false,
+          "controlsReachable": true
+        }
+      ],
+      "automatic": true,
+      "directory": [
+        [
+          "/",
+          "从首页查看经营待办"
+        ],
+        [
+          "/monthly/",
+          "跟进毛利预警"
+        ],
+        [
+          "/reports/?kind=company",
+          "复查公司综合报表"
+        ],
+        [
+          "/#operations-view",
+          "回到经营视图"
+        ],
+        [
+          "/monthly/",
+          "毛利预警"
+        ],
+        [
+          "/#operations-view",
+          "经营视图"
+        ],
+        [
+          "/reports/?kind=company",
+          "公司综合"
+        ],
+        [
+          "/reports/?kind=department",
+          "部门成本"
+        ],
+        [
+          "/reports/?kind=project",
+          "项目成本"
+        ],
+        [
+          "/reports/?kind=budget",
+          "预算执行"
+        ],
+        [
+          "/final-accounts/",
+          "项目决算"
+        ]
+      ],
+      "allowedMenus": [
+        "home",
+        "reports",
+        "monthly"
+      ],
+      "allowedReports": [
+        "company",
+        "department",
+        "project",
+        "budget",
+        "final"
+      ],
+      "reloadedPrompt": false,
+      "existingRoleTour": "从首页查看经营预警"
+    },
+    "admin": {
+      "pages": [
+        {
+          "href": "/",
+          "key": "首页预算与成本",
+          "count": 2,
+          "anchor": {
+            "tag": "INPUT",
+            "guide": "dashboard-period",
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/",
+          "key": "经营视图",
+          "count": 1,
+          "anchor": null,
+          "fits": true
+        },
+        {
+          "href": "/",
+          "key": "收入凭据与确认",
+          "count": 2,
+          "anchor": null,
+          "fits": true
+        },
+        {
+          "href": "/",
+          "key": "预计完工成本",
+          "count": 2,
+          "anchor": {
+            "tag": "SELECT",
+            "guide": "forecast-project",
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/contact/",
+          "key": "联系财务支持",
+          "count": 2,
+          "anchor": {
+            "tag": "INPUT",
+            "guide": null,
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/projects/",
+          "key": "项目管理",
+          "count": 4,
+          "anchor": {
+            "tag": "INPUT",
+            "guide": "project-search",
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/projects/",
+          "key": "项目计划维护",
+          "count": 2,
+          "anchor": {
+            "tag": "SELECT",
+            "guide": "planning-project",
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/budgets/",
+          "key": "预算管理",
+          "count": 3,
+          "anchor": null,
+          "fits": true
+        },
+        {
+          "href": "/timesheets/",
+          "key": "工时与费用",
+          "count": 5,
+          "anchor": {
+            "tag": "BUTTON",
+            "guide": "new-entry",
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/costs/",
+          "key": "财务核算",
+          "count": 1,
+          "anchor": null,
+          "fits": true
+        },
+        {
+          "href": "/costs/",
+          "key": "间接成本分摊",
+          "count": 2,
+          "anchor": {
+            "tag": "BUTTON",
+            "guide": "new-allocation",
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/costs/",
+          "key": "项目最终决算",
+          "count": 2,
+          "anchor": {
+            "tag": "BUTTON",
+            "guide": "final-draft",
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/organization/?tab=departments",
+          "key": "部门",
+          "count": 3,
+          "anchor": {
+            "tag": "BUTTON",
+            "guide": "org-tab",
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/organization/?tab=companies",
+          "key": "公司",
+          "count": 3,
+          "anchor": {
+            "tag": "BUTTON",
+            "guide": "org-tab",
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/organization/?tab=staff",
+          "key": "员工档案",
+          "count": 3,
+          "anchor": {
+            "tag": "BUTTON",
+            "guide": "org-tab",
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/organization/?tab=appointments",
+          "key": "任职记录",
+          "count": 3,
+          "anchor": {
+            "tag": "BUTTON",
+            "guide": "org-tab",
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/organization/?tab=positions",
+          "key": "岗位",
+          "count": 3,
+          "anchor": {
+            "tag": "BUTTON",
+            "guide": "org-tab",
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/organization/?tab=costCenters",
+          "key": "成本中心",
+          "count": 3,
+          "anchor": {
+            "tag": "BUTTON",
+            "guide": "org-tab",
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/organization/?tab=projects",
+          "key": "项目档案",
+          "count": 3,
+          "anchor": {
+            "tag": "BUTTON",
+            "guide": "org-tab",
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/organization/?tab=assignments",
+          "key": "项目成员与角色",
+          "count": 3,
+          "anchor": {
+            "tag": "BUTTON",
+            "guide": "org-tab",
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/organization/?tab=stages",
+          "key": "项目阶段",
+          "count": 3,
+          "anchor": {
+            "tag": "BUTTON",
+            "guide": "org-tab",
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/organization/?tab=tasks",
+          "key": "项目任务",
+          "count": 3,
+          "anchor": {
+            "tag": "BUTTON",
+            "guide": "org-tab",
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/organization/?tab=expenseCategories",
+          "key": "费用类别",
+          "count": 3,
+          "anchor": {
+            "tag": "BUTTON",
+            "guide": "org-tab",
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/organization/?tab=rates",
+          "key": "有效费率",
+          "count": 3,
+          "anchor": null,
+          "fits": true
+        },
+        {
+          "href": "/organization/?tab=allocationRules",
+          "key": "分摊规则",
+          "count": 3,
+          "anchor": {
+            "tag": "BUTTON",
+            "guide": "org-tab",
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/organization/?tab=departmentScopes",
+          "key": "部门授权",
+          "count": 3,
+          "anchor": {
+            "tag": "BUTTON",
+            "guide": "org-tab",
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/organization/?tab=managementScopes",
+          "key": "管理范围",
+          "count": 3,
+          "anchor": {
+            "tag": "BUTTON",
+            "guide": "org-tab",
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/monthly/",
+          "key": "月度待办与筛选",
+          "count": 7,
+          "anchor": null,
+          "fits": true
+        },
+        {
+          "href": "/monthly/",
+          "key": "月度预算",
+          "count": 3,
+          "anchor": {
+            "tag": "SELECT",
+            "guide": "monthly-project",
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/monthly/",
+          "key": "月度决算",
+          "count": 2,
+          "anchor": {
+            "tag": "INPUT",
+            "guide": "monthly-month",
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/monthly/",
+          "key": "毛利预警",
+          "count": 1,
+          "anchor": {
+            "tag": "INPUT",
+            "guide": "monthly-month",
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/system/",
+          "key": "系统管理",
+          "count": 3,
+          "anchor": {
+            "tag": "DIV",
+            "guide": "system-users",
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/reports/?kind=company",
+          "key": "公司综合",
+          "count": 3,
+          "anchor": {
+            "tag": "SELECT",
+            "guide": null,
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/reports/?kind=department",
+          "key": "部门成本",
+          "count": 3,
+          "anchor": {
+            "tag": "SELECT",
+            "guide": null,
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/reports/?kind=project",
+          "key": "项目成本",
+          "count": 3,
+          "anchor": {
+            "tag": "SELECT",
+            "guide": null,
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/reports/?kind=budget",
+          "key": "预算执行",
+          "count": 3,
+          "anchor": {
+            "tag": "SELECT",
+            "guide": null,
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/reports/?kind=person",
+          "key": "人员工时成本",
+          "count": 3,
+          "anchor": {
+            "tag": "SELECT",
+            "guide": null,
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/reports/?kind=expense",
+          "key": "费用统计",
+          "count": 3,
+          "anchor": {
+            "tag": "SELECT",
+            "guide": null,
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/reports/?kind=allocation",
+          "key": "分摊明细",
+          "count": 3,
+          "anchor": {
+            "tag": "SELECT",
+            "guide": null,
+            "disabled": false
+          },
+          "fits": true
+        },
+        {
+          "href": "/final-accounts/",
+          "key": "项目决算",
+          "count": 3,
+          "anchor": {
+            "tag": "SELECT",
+            "guide": null,
+            "disabled": false
+          },
+          "fits": true
+        }
+      ],
+      "errors": [],
+      "tours": [
+        {
+          "step": "核对组织配置",
+          "target": "org-tab",
+          "fits": true,
+          "overlaps": false,
+          "controlsReachable": true
+        },
+        {
+          "step": "维护项目档案",
+          "target": "project-search",
+          "fits": true,
+          "overlaps": false,
+          "controlsReachable": true
+        }
+      ],
+      "automatic": false,
+      "directory": [
+        [
+          "/organization/",
+          "核对组织配置"
+        ],
+        [
+          "/projects/",
+          "维护项目档案"
+        ],
+        [
+          "/system/",
+          "核对系统配置"
+        ],
+        [
+          "/monthly/",
+          "月度项目工作"
+        ],
+        [
+          "/organization/",
+          "组织管理"
+        ],
+        [
+          "/projects/",
+          "项目管理"
+        ],
+        [
+          "/budgets/",
+          "预算管理"
+        ],
+        [
+          "/timesheets/",
+          "工时与费用"
+        ],
+        [
+          "/costs/",
+          "财务核算"
+        ],
+        [
+          "/system/",
+          "系统管理"
+        ],
+        [
+          "/projects/#project-planning",
+          "项目计划维护"
+        ],
+        [
+          "/#operations-view",
+          "经营视图"
+        ],
+        [
+          "/#revenue-evidence",
+          "收入凭据与确认"
+        ],
+        [
+          "/#completion-forecast",
+          "预计完工成本"
+        ],
+        [
+          "/reports/?kind=company",
+          "公司综合"
+        ],
+        [
+          "/reports/?kind=department",
+          "部门成本"
+        ],
+        [
+          "/reports/?kind=project",
+          "项目成本"
+        ],
+        [
+          "/reports/?kind=budget",
+          "预算执行"
+        ],
+        [
+          "/reports/?kind=person",
+          "人员工时成本"
+        ],
+        [
+          "/reports/?kind=expense",
+          "费用统计"
+        ],
+        [
+          "/reports/?kind=allocation",
+          "分摊明细"
+        ],
+        [
+          "/final-accounts/",
+          "项目决算"
+        ]
+      ],
+      "allowedMenus": [
+        "home",
+        "organization",
+        "projects",
+        "budgets",
+        "timesheets",
+        "costs",
+        "reports",
+        "system",
+        "monthly"
+      ],
+      "allowedReports": [
+        "company",
+        "department",
+        "project",
+        "budget",
+        "person",
+        "expense",
+        "allocation",
+        "final"
+      ],
+      "reloadedPrompt": false,
+      "existingRoleTour": "打开月度工作"
+    }
+  },
+  "browser": "159.0.4402.72"
+}

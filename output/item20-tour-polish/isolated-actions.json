@@ -1,0 +1,16 @@
+{
+  "project": {
+    "id": 5,
+    "code": "PRJ-300",
+    "repeated": true
+  },
+  "allocation": {
+    "id": 3,
+    "code": "ALLOC-2",
+    "repeated": true
+  },
+  "monthly": {
+    "anchor": "monthly-budget-note",
+    "formEnabled": true
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "backup": "D:\\ERP\\instance\\item20-tour-polish-workshop\\pre-release-erp_contacts.sql",
+  "bytes": 337672,
+  "sha256": "61ab99f88aeca78b8bbac95264cefb0c11d3643cc7a847e6a12c7b59c6991b0d",
+  "clone": "127.0.0.1:3317/erp_workshop_clone",
+  "changedTables": [
+    "django_migrations",
+    "operations_businessnumbersequence"
+  ],
+  "migration": "0022_organization_number_series"
+}

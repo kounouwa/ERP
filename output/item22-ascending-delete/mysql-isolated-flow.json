@@ -1,0 +1,17 @@
+{
+  "clone": "127.0.0.1:3317/erp_item22_clone",
+  "companyFirst": "COM-1",
+  "companySecond": "COM-2",
+  "companySecondGreater": true,
+  "project": "PRJ-11",
+  "budgetWithdrawn": true,
+  "entryWithdrawn": true,
+  "evidencePreserved": true,
+  "evidenceHiddenFromApi": true,
+  "roleChecks": {
+    "adminCreate": 201,
+    "leadWithdraw": 200,
+    "duplicateWithdraw": 403,
+    "financeWithdraw": 409
+  }
+}

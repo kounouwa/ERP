@@ -1,0 +1,72 @@
+{
+  "databaseChanges": [
+    {
+      "table": "auth_permission",
+      "before": 164,
+      "after": 172,
+      "matchesClone": true
+    },
+    {
+      "table": "django_content_type",
+      "before": 41,
+      "after": 43,
+      "matchesClone": true
+    },
+    {
+      "table": "django_migrations",
+      "before": 40,
+      "after": 41,
+      "matchesClone": false
+    },
+    {
+      "table": "operations_businessnumberreservation",
+      "before": null,
+      "after": 0,
+      "matchesClone": true
+    },
+    {
+      "table": "operations_businessnumbersequence",
+      "before": null,
+      "after": 2,
+      "matchesClone": true
+    }
+  ],
+  "browser": [
+    {
+      "file": "formal-1440-browser.json",
+      "error": null,
+      "browser": "159.0.4402.72",
+      "pages": 100,
+      "steps": 316,
+      "demo": 43,
+      "issues": []
+    },
+    {
+      "file": "formal-390-browser.json",
+      "error": null,
+      "browser": "159.0.4402.72",
+      "pages": 100,
+      "steps": 316,
+      "demo": 51,
+      "issues": []
+    },
+    {
+      "file": "isolated-1440-browser.json",
+      "error": null,
+      "browser": "159.0.4402.72",
+      "pages": 123,
+      "steps": 386,
+      "demo": 32,
+      "issues": []
+    },
+    {
+      "file": "isolated-390-browser.json",
+      "error": null,
+      "browser": "159.0.4402.72",
+      "pages": 123,
+      "steps": 386,
+      "demo": 32,
+      "issues": []
+    }
+  ]
+}

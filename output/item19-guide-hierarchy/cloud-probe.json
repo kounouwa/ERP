@@ -1,0 +1,16 @@
+{
+  "status": 200,
+  "server": "nginx/1.24.0",
+  "title": "首页 | WD财务系统",
+  "assets": [
+    "/assets/modulepreload-polyfill-P2Xu9kJm.js",
+    "/assets/boot-BlvyN71J.js",
+    "/assets/home-DcreQR6D.js",
+    "/assets/boot-C_FJeB6y.css"
+  ],
+  "registeredSshConfig": false,
+  "aliyunCliConfig": false,
+  "instance": "i-uf64o01x09a8hi90hrqx",
+  "region": "cn-shanghai",
+  "publish": "pending authenticated deployment route"
+}

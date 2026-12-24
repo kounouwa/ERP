@@ -1,0 +1,11 @@
+{
+  "instance": "i-uf64o01x09a8hi90hrqx",
+  "region": "cn-shanghai",
+  "status": 200,
+  "server": "nginx/1.24.0",
+  "bundles": [
+    "/assets/boot-BlvyN71J.js"
+  ],
+  "sshConfig": false,
+  "aliyunConfig": false
+}
