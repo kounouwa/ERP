@@ -77,6 +77,14 @@ const currentYear = today().slice(0, 4)
 const allocationMethods = [['hours', '已入账工时'], ['headcount', '项目人数'], ['budget', '冻结预算'],
   ['custom', '自定义比例'], ['department', '部门直接成本']]
 const optionLabel = (options, key) => options.find(([id]) => id === key)?.[1] ?? '—'
+const compareCode = (a, b) => String(a ?? '').localeCompare(String(b ?? ''), undefined, { numeric: true })
+const sortByCode = (rows, field = 'code') => [...(rows || [])].sort((a, b) => compareCode(a?.[field], b?.[field]))
+const numberedEntities = new Set(['company', 'department', 'position', 'cost-center', 'expense-category',
+  'staff', 'project', 'allocation-rule'])
+const entityCodeValue = computed(() => {
+  if (!entityValues.value.id) return ''
+  return entityAction.value === 'staff' ? entityValues.value.employeeCode || '' : entityValues.value.code || ''
+})
 
 const reportsColumns = {
   company: [['company', '公司'], ['projects', '项目数'], ['budget', '冻结预算'], ['labor', '直接人工'], ['expense', '直接费用'], ['allocated', '间接分摊'], ['cost', '已入账成本']],
@@ -90,21 +98,21 @@ const reportsColumns = {
 }
 
 const entityForms = {
-  company: ['公司', [['code', '公司编号', 'text'], ['name', '公司名称', 'text'], ['active', '启用', 'checkbox']]],
-  department: ['部门', [['company', '所属公司', 'company'], ['parent', '上级部门', 'departmentOptional'], ['code', '部门编号', 'text'], ['name', '部门名称', 'text'], ['active', '启用', 'checkbox']]],
-  position: ['岗位', [['code', '岗位编号', 'text'], ['name', '岗位名称', 'text'], ['active', '启用', 'checkbox']]],
-  'cost-center': ['成本中心', [['company', '所属公司', 'company'], ['department', '所属部门', 'departmentOptional'], ['code', '编号', 'text'], ['name', '名称', 'text'], ['active', '启用', 'checkbox']]],
-  'expense-category': ['费用类别', [['company', '所属公司', 'company'], ['code', '类别编号', 'text'], ['name', '费用类别', 'text'], ['active', '启用', 'checkbox']]],
-  staff: ['员工档案及权限', [['user', '登录账号', 'account'], ['role', '业务角色', 'role'], ['company', '所属公司', 'companyOptional'], ['department', '当前主部门', 'departmentOptional'], ['position', '岗位', 'positionOptional'], ['costCenter', '成本中心', 'costCenterOptional'], ['employeeCode', '员工编号', 'textOptional'], ['canViewRates', '可查看费率', 'checkbox'], ['canViewPersonAmounts', '可查看逐人金额', 'checkbox'], ['active', '在职', 'checkbox']]],
+  company: ['公司', [['name', '公司名称', 'text'], ['active', '启用', 'checkbox']]],
+  department: ['部门', [['company', '所属公司', 'company'], ['parent', '上级部门', 'departmentOptional'], ['name', '部门名称', 'text'], ['active', '启用', 'checkbox']]],
+  position: ['岗位', [['name', '岗位名称', 'text'], ['active', '启用', 'checkbox']]],
+  'cost-center': ['成本中心', [['company', '所属公司', 'company'], ['department', '所属部门', 'departmentOptional'], ['name', '名称', 'text'], ['active', '启用', 'checkbox']]],
+  'expense-category': ['费用类别', [['company', '所属公司', 'company'], ['name', '费用类别', 'text'], ['active', '启用', 'checkbox']]],
+  staff: ['员工档案及权限', [['user', '登录账号', 'account'], ['role', '业务角色', 'role'], ['company', '所属公司', 'companyOptional'], ['department', '当前主部门', 'departmentOptional'], ['position', '岗位', 'positionOptional'], ['costCenter', '成本中心', 'costCenterOptional'], ['canViewRates', '可查看费率', 'checkbox'], ['canViewPersonAmounts', '可查看逐人金额', 'checkbox'], ['active', '在职', 'checkbox']]],
   appointment: ['新增有效期任职', [['user', '员工', 'staff'], ['department', '主部门', 'department'], ['position', '岗位', 'positionOptional'], ['costCenter', '成本中心', 'costCenterOptional'], ['startsOn', '生效日期', 'date'], ['endsOn', '失效日期', 'dateOptional'], ['primary', '主部门任职', 'checkbox']]],
-  project: ['项目档案', [['code', '项目编号', 'text'], ['name', '项目名称', 'text'], ['company', '所属公司', 'company'], ['department', '主责部门', 'department'], ['lead', '项目负责人', 'lead'], ['alternate', '代理审核人', 'leadOptional'], ['phase', '项目阶段', 'phaseOptional'], ['costCenter', '成本中心', 'costCenterOptional'], ['members', '项目成员', 'staffMulti'], ['description', '档案说明', 'textareaOptional'], ['archived', '归档', 'checkbox']]],
+  project: ['项目档案', [['name', '项目名称', 'text'], ['company', '所属公司', 'company'], ['department', '主责部门', 'department'], ['lead', '项目负责人', 'lead'], ['alternate', '代理审核人', 'leadOptional'], ['phase', '项目阶段', 'phaseOptional'], ['costCenter', '成本中心', 'costCenterOptional'], ['members', '项目成员', 'staffMulti'], ['description', '档案说明', 'textareaOptional'], ['archived', '归档', 'checkbox']]],
   assignment: ['新增项目角色或成员', [['project', '项目', 'project'], ['user', '员工', 'staff'], ['role', '项目角色', 'assignmentRole'], ['startsOn', '生效日期', 'date'], ['endsOn', '失效日期', 'dateOptional']]],
   stage: ['项目阶段', [['project', '项目', 'projectOptional'], ['company', '所属公司', 'companyOptional'], ['name', '阶段名称', 'text'], ['sortOrder', '排序', 'integer'], ['active', '启用', 'checkbox']]],
   task: ['项目任务', [['project', '项目', 'projectOptional'], ['stage', '所属阶段', 'stage'], ['name', '任务名称', 'text'], ['active', '启用', 'checkbox']]],
   'department-scope': ['授权部门负责人', [['profile', '部门负责人', 'resourceProfile'], ['department', '授权部门', 'department'], ['canReview', '可审核投入', 'checkbox'], ['canViewPeople', '可查看人员投入', 'checkbox']]],
   'management-scope': ['授权管理层汇总范围', [['profile', '管理层账号', 'managementProfile'], ['company', '授权公司', 'company'], ['department', '授权部门（空值表示全公司）', 'departmentOptional']]],
   rate: ['设置人员有效费率', [['user', '员工', 'staff'], ['hourlyRate', '小时费率', 'money'], ['startsOn', '生效日期', 'date'], ['endsOn', '失效日期', 'dateOptional']]],
-  'allocation-rule': ['成本分摊规则', [['department', '成本池部门', 'department'], ['code', '规则编号', 'text'], ['name', '规则名称', 'text'], ['method', '分摊方法', 'allocationMethod'], ['beneficiaries', '指定受益项目', 'projectMulti'], ['startsOn', '生效日期', 'dateOptional'], ['endsOn', '失效日期', 'dateOptional'], ['active', '启用', 'checkbox']]],
+  'allocation-rule': ['成本分摊规则', [['department', '成本池部门', 'department'], ['name', '规则名称', 'text'], ['method', '分摊方法', 'allocationMethod'], ['beneficiaries', '指定受益项目', 'projectMulti'], ['startsOn', '生效日期', 'dateOptional'], ['endsOn', '失效日期', 'dateOptional'], ['active', '启用', 'checkbox']]],
 }
 
 const selectTypes = new Set(['company', 'department', 'position', 'costCenter', 'staff', 'account', 'staffMulti',
@@ -114,22 +122,22 @@ const entityOptions = key => {
   const form = entityValues.value
   const companyId = form.company || org.projects?.find(x => x.id === form.project)?.company
   const companyMatches = x => !companyId || x.company === companyId
-  if (key === 'company') return (org.companies || []).map(x => [x.id, `${x.code} ${x.name}`])
+  if (key === 'company') return sortByCode(org.companies).map(x => [x.id, `${x.code} ${x.name}`])
   if (key === 'department') return (org.departments || []).filter(x => x.active && !x.legacy && companyMatches(x)).map(x => [x.id, `${x.companyName} · ${x.treeName}`])
-  if (key === 'position') return (org.positions || []).filter(x => x.active).map(x => [x.id, x.name])
-  if (key === 'costCenter') return (org.costCenters || []).filter(x => x.active && (!companyId || x.company_id === companyId)).map(x => [x.id, `${x.code} ${x.name}`])
+  if (key === 'position') return sortByCode((org.positions || []).filter(x => x.active)).map(x => [x.id, x.name])
+  if (key === 'costCenter') return sortByCode((org.costCenters || []).filter(x => x.active && (!companyId || x.company_id === companyId))).map(x => [x.id, `${x.code} ${x.name}`])
   if (key === 'account') return (org.accounts || []).map(x => [x.id, `${x.name} · ${x.username}`])
-  if (key === 'staff' || key === 'staffMulti') return (org.staff || []).filter(x => companyMatches(x)).map(x => [x.id, `${x.name} · ${x.username}`])
+  if (key === 'staff' || key === 'staffMulti') return sortByCode((org.staff || []).filter(x => companyMatches(x)), 'employeeCode').map(x => [x.id, `${x.employeeCode} ${x.name} · ${x.username}`])
   if (key === 'lead') return (org.staff || []).filter(x => x.role === 'lead' && x.active && companyMatches(x)).map(x => [x.id, x.name])
-  if (key === 'project') return (org.projects || []).map(x => [x.id, `${x.code} ${x.name}`])
+  if (key === 'project') return sortByCode(org.projects).map(x => [x.id, `${x.code} ${x.name}`])
   if (key === 'projectMulti') return projectsForPool(form.department).map(x => [x.id, `${x.code} ${x.name}`])
   if (key === 'stage') return (org.stages || []).filter(x => x.active && (!form.project || !x.project_id || x.project_id === form.project)).map(x => [x.id, x.name])
   if (key === 'resourceProfile') return (org.staff || []).filter(x => x.role === 'resource').map(x => [x.profileId, x.name])
   if (key === 'managementProfile') return (org.staff || []).filter(x => x.role === 'management').map(x => [x.profileId, x.name])
   if (key === 'role') return org.roles || []
-  if (key === 'allocationRuleOptional') return (org.allocationRules || [])
+  if (key === 'allocationRuleOptional') return sortByCode((org.allocationRules || [])
     .filter(rule => !entityValues.value.department || rule.department === Number(entityValues.value.department))
-    .map(rule => [rule.id, `${rule.code} ${rule.name}`])
+    .map(rule => [rule.id, `${rule.code} ${rule.name}`]))
   if (key === 'assignmentRole') return [['lead', '项目负责人'], ['delegate', '代理审核人'], ['member', '项目成员']]
   if (key === 'allocationMethod') return allocationMethods
   return []
@@ -139,7 +147,6 @@ const projectPhases = computed(() => [...new Set((organization.value?.stages || 
   stage.active && (!stage.project_id || stage.project_id === entityValues.value.id) &&
   (!stage.company_id || stage.company_id === entityValues.value.company)).map(stage => stage.name))])
 const projectFieldHelp = {
-  code: '必填，使用唯一的项目编号，最多 32 字。',
   name: '必填，填写正式项目名称，最多 120 字。',
   company: '必填，已有项目的公司不可变更。',
   department: '必填，从所选公司的启用部门中选择。',
@@ -157,7 +164,6 @@ const actionHelp = {
   minutes: '0–1440 分钟。工时或费用至少一项大于 0。',
   expense: '填实际发生的人民币金额，非负，最多两位小数。未发生可填 0。',
   expense_category: '费用大于 0 且公司有启用类别时必选；未配置类别时系统记作「未分类」。',
-  reference: '必填，使用唯一分摊单号，最多 64 字。',
   department_id: '选择产生间接费用的成本池部门。',
   end: '结束日期不得早于开始日期。',
   amount: '必填，人民币元，须大于 0，最多两位小数。',
@@ -176,7 +182,7 @@ const currentHelp = computed(() => {
   return pageHelp[section.value]
 })
 
-const projectRows = computed(() => data.value?.projects || organization.value?.projects || [])
+const projectRows = computed(() => sortByCode(data.value?.projects || organization.value?.projects || []))
 const entryRows = computed(() => data.value?.entries || [])
 const budgetRows = computed(() => data.value?.budgets || [])
 const costRows = computed(() => data.value?.costDetails || [])
@@ -195,7 +201,8 @@ const visibleEntries = computed(() => entryRows.value.filter(row => queueMatches
   && (!entryFrom.value || row.day >= entryFrom.value) && (!entryTo.value || row.day <= entryTo.value)
   && (!search.value || [row.projectCode, row.author, row.task, row.description, row.department]
     .some(value => String(value || '').toLowerCase().includes(search.value.trim().toLowerCase())))))
-const entryProjects = computed(() => [...new Map(entryRows.value.map(row => [row.project, row.projectCode]))])
+const entryProjects = computed(() => [...new Map(entryRows.value.map(row => [row.project, row.projectCode]))]
+  .sort((a, b) => compareCode(a[1], b[1])))
 const visibleProjects = computed(() => projectRows.value.filter(row => [row.code, row.name, row.department, row.phase]
   .some(value => String(value || '').toLowerCase().includes(search.value.trim().toLowerCase()))))
 const canCreateEntry = computed(() => projectRows.value.some(item => item.canEnter))
@@ -204,12 +211,12 @@ const operationMessage = computed(() => message.value)
 const stages = computed(() => entryCatalog.value?.stages || [])
 const tasks = computed(() => (entryCatalog.value?.tasks || []).filter(row => row.stage__name === values.value.stage))
 const costPools = computed(() => (organization.value?.departments || []).filter(row => row.active && !row.legacy && row.company))
-const pinnedRules = computed(() => (organization.value?.allocationRules || []).filter(row => row.department === values.value.department_id &&
-  (row.active || row.id === values.value.rule_id)))
+const pinnedRules = computed(() => sortByCode((organization.value?.allocationRules || []).filter(row => row.department === values.value.department_id &&
+  (row.active || row.id === values.value.rule_id))))
 
 function projectsForPool(department) {
   const company = costPools.value.find(item => item.id === department)?.company
-  return (organization.value?.projects || []).filter(item => item.company === company && item.ownershipConfirmed)
+  return sortByCode((organization.value?.projects || []).filter(item => item.company === company && item.ownershipConfirmed))
 }
 
 watch(() => ['entry', 'revise'].includes(current.value?.action) ? values.value.project : null, async (project, _, cleanUp) => {
@@ -365,7 +372,7 @@ function actionFields(action) {
   ]
   if (action === 'coordinate') return [['note', '协调安排', 'text']]
   if (action === 'allocate') {
-    const fields = [['reference', '分摊单号', 'text'], ['department_id', '成本池部门', 'department'],
+    const fields = [['department_id', '成本池部门', 'department'],
       ['start', '开始日期', 'date'], ['end', '结束日期', 'date'], ['amount', '待分摊金额（元）', 'money'],
       ['rule_id', '已配置规则', 'allocationRule']]
     if (!values.value.rule_id) fields.push(['method', '分摊方法', 'allocationMethod'], ['beneficiaries', '指定受益项目', 'beneficiaries'])
@@ -616,7 +623,7 @@ const rowValue = (row, key) => moneyFields.has(key)
 const organizationTabs = [
   ['departments', '部门', 'department', ['treeName', 'code', 'companyName', 'legacy', 'active']],
   ['companies', '公司', 'company', ['code', 'name', 'active']],
-  ['staff', '员工档案', 'staff', ['name', 'username', 'employeeCode', 'role', 'department', 'position', 'active']],
+  ['staff', '员工档案', 'staff', ['employeeCode', 'name', 'username', 'role', 'department', 'position', 'active']],
   ['appointments', '任职记录', 'appointment', ['userName', 'departmentName', 'positionName', 'startsOn', 'endsOn', 'primary', 'legacy']],
   ['positions', '岗位', 'position', ['code', 'name', 'active']],
   ['costCenters', '成本中心', 'cost-center', ['code', 'name', 'company_id', 'department_id', 'active']],
@@ -666,7 +673,10 @@ function historyValue(key, value) {
 
 const orgRows = computed(() => {
   const [tab, , , columns] = selectedTab.value
-  const rows = organization.value?.[tab] || []
+  const rawRows = organization.value?.[tab] || []
+  const rows = ['departments', 'appointments', 'assignments', 'stages', 'tasks', 'rates',
+    'departmentScopes', 'managementScopes'].includes(tab)
+    ? rawRows : sortByCode(rawRows, tab === 'staff' ? 'employeeCode' : 'code')
   const term = orgSearch.value.trim().toLowerCase()
   if (term) return rows.filter(row => columns.some(key => String(orgCell(row, key)).toLowerCase().includes(term)))
   if (tab !== 'departments') return rows
@@ -1067,6 +1077,11 @@ watch([() => props.active, () => props.refresh], async ([active], previous) => {
     <button type="button" class="icon-button dialog-close" aria-label="关闭表单" :disabled="entitySaving" @click="closeEntity"><X :size="19" /></button>
     <h2 :id="uid + '-entity-title'">{{ entityValues.id ? '维护' : '新增' }}{{ entityForms[entityAction]?.[0] }}</h2>
     <p v-if="entityAction === 'project'" class="field-hint">{{ entityValues.id ? '修改项目档案或分派。已有项目的公司保持原值，已最终决算的项目仅在待确认历史归属时可补公司与部门。' : '用于建立项目档案和分派。请先确认公司、主责部门和负责人。合同和起止日期由有权人员在 Django 管理后台补齐。' }}</p>
+    <p v-if="numberedEntities.has(entityAction)" class="field-hint auto-number-hint">
+      <template v-if="entityValues.id && entityCodeValue">编号 {{ entityCodeValue }} 由系统自动生成并用于排序，不可修改。</template>
+      <template v-else-if="entityValues.id">编号由系统自动生成并用于排序，不可修改。</template>
+      <template v-else>编号由系统在保存后自动生成并用于排序，无需填写。</template>
+    </p>
     <form class="role-form" @input="entityDirty = true" @change="entityDirty = true" @submit.prevent="saveEntity">
       <label v-for="[key, label, type] in organizationMutationFields()" :key="key">{{ label }}
         <select v-if="selectTypes.has(type.replace(/Optional$/, ''))" v-model="entityValues[key]" :multiple="type.endsWith('Multi')" :required="!type.endsWith('Optional') && !type.endsWith('Multi')" :disabled="(key === 'user' && Boolean(entityValues.id)) || (entityAction === 'project' && key === 'company' && Boolean(entityValues.id && entityValues.company))" @change="selectEntityField(key, $event.target.value)">

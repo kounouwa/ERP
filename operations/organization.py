@@ -75,15 +75,18 @@ def organization_data(user, profile):
         department_ids = Department.objects.filter(company_id=company_id).values_list("pk", flat=True) if company_id else []
     else:
         department_ids = authorized_departments(profile)
-    companies = Company.objects.all() if admin else Company.objects.filter(pk=company_id)
-    departments = (Department.objects.select_related("company", "parent") if admin else
-                   Department.objects.select_related("company", "parent").filter(pk__in=department_ids or []))
-    staff = StaffProfile.objects.select_related("user", "company", "home_department", "position")
+    companies = (Company.objects.order_by("code") if admin else
+                 Company.objects.filter(pk=company_id).order_by("code"))
+    departments = (Department.objects.select_related("company", "parent").order_by("company_id", "code") if admin else
+                   Department.objects.select_related("company", "parent").filter(
+                       pk__in=department_ids or []).order_by("company_id", "code"))
+    staff = StaffProfile.objects.select_related("user", "company", "home_department", "position").order_by(
+        "employee_code", "user_id")
     appointments = EmployeeAppointment.objects.select_related("user", "department", "position").order_by(
         "user_id", "-starts_on", "-pk")
-    projects = Project.objects.select_related("company", "owner_department", "lead", "alternate")
+    projects = Project.objects.select_related("company", "owner_department", "lead", "alternate").order_by("code")
     assignments = ProjectAssignment.objects.select_related("project", "user").order_by(
-        "project_id", "role", "starts_on")
+        "project__code", "role", "starts_on", "pk")
     if not admin:
         if profile.role == Role.FINANCE:
             current = EmployeeAppointment.objects.filter(company_id=company_id, is_primary=True, legacy=False).filter(
@@ -104,8 +107,8 @@ def organization_data(user, profile):
         department_scopes = department_scopes.filter(profile=profile)
         management_scopes = management_scopes.filter(profile=profile)
     parameters = SystemParameter.objects.all() if admin else SystemParameter.objects.none()
-    centers = CostCenter.objects.all()
-    expense_categories = ExpenseCategory.objects.all()
+    centers = CostCenter.objects.order_by("company_id", "code")
+    expense_categories = ExpenseCategory.objects.order_by("company_id", "code")
     if not admin:
         centers = centers.filter(company_id=company_id) if company_id else centers.none()
         expense_categories = expense_categories.filter(company_id=company_id) if company_id else expense_categories.none()
@@ -142,7 +145,7 @@ def organization_data(user, profile):
     return JsonResponse({
         "companies": list(companies.values("id", "code", "name", "active")),
         "departments": department_rows,
-        "positions": list(Position.objects.values("id", "code", "name", "active")),
+        "positions": list(Position.objects.order_by("code").values("id", "code", "name", "active")),
         "costCenters": list(centers.values("id", "company_id", "department_id", "code", "name", "active")),
         "expenseCategories": list(expense_categories.values("id", "company_id", "code", "name", "active")),
         "staff": [serializer_person(item.user) for item in staff],
@@ -206,15 +209,14 @@ def save_company(data, user):
     company = Company.objects.filter(pk=company_id).first() if company_id else Company()
     if company_id and not company:
         raise ValueError("公司不存在。")
-    company.code = str(data.get("code", "")).strip()
     company.name = str(data.get("name", "")).strip()
     company.active = bool(data.get("active", True))
-    if not company.code or not company.name:
-        raise ValueError("公司编号和名称不能为空。")
+    if not company.name:
+        raise ValueError("公司名称不能为空。")
     company.full_clean()
     company.save()
     log(user, "organization", f"company:{company.pk}", {"code": company.code, "name": company.name})
-    return {"id": company.pk}
+    return {"id": company.pk, "code": company.code}
 
 
 def save_department(data, user):
@@ -242,16 +244,15 @@ def save_department(data, user):
         ancestor = ancestor.parent
     department.company = company
     department.parent = parent
-    department.code = str(data.get("code", "")).strip()
     department.name = str(data.get("name", "")).strip()
     department.legacy = False
     department.active = bool(data.get("active", True))
-    if not department.code or not department.name:
-        raise ValueError("部门编号和名称不能为空。")
+    if not department.name:
+        raise ValueError("部门名称不能为空。")
     department.full_clean()
     department.save()
     log(user, "organization", f"department:{department.pk}", {"code": department.code, "name": department.name})
-    return {"id": department.pk}
+    return {"id": department.pk, "code": department.code}
 
 
 def save_position(data, user):
@@ -259,15 +260,14 @@ def save_position(data, user):
     position = Position.objects.filter(pk=position_id).first() if position_id else Position()
     if position_id and not position:
         raise ValueError("岗位不存在。")
-    position.code = str(data.get("code", "")).strip()
     position.name = str(data.get("name", "")).strip()
     position.active = bool(data.get("active", True))
-    if not position.code or not position.name:
-        raise ValueError("岗位编号和名称不能为空。")
+    if not position.name:
+        raise ValueError("岗位名称不能为空。")
     position.full_clean()
     position.save()
     log(user, "organization", f"position:{position.pk}", {"code": position.code, "name": position.name})
-    return {"id": position.pk}
+    return {"id": position.pk, "code": position.code}
 
 
 def save_cost_center(data, user):
@@ -282,15 +282,14 @@ def save_cost_center(data, user):
         raise ValueError("成本中心的公司或部门无效。")
     center.company = company
     center.department = department
-    center.code = str(data.get("code", "")).strip()
     center.name = str(data.get("name", "")).strip()
     center.active = bool(data.get("active", True))
-    if not center.code or not center.name:
-        raise ValueError("成本中心编号和名称不能为空。")
+    if not center.name:
+        raise ValueError("成本中心名称不能为空。")
     center.full_clean()
     center.save()
     log(user, "organization", f"cost-center:{center.pk}", {"code": center.code})
-    return {"id": center.pk}
+    return {"id": center.pk, "code": center.code}
 
 
 def save_expense_category(data, user):
@@ -299,17 +298,16 @@ def save_expense_category(data, user):
     if category_id and not category:
         raise ValueError("费用类别不存在。")
     category.company = Company.objects.filter(pk=get_id(data, "company", True)).first()
-    category.code = str(data.get("code", "")).strip()
     category.name = str(data.get("name", "")).strip()
     category.active = bool(data.get("active", True))
-    if not category.company or not category.code or not category.name:
-        raise ValueError("费用类别的公司、编号和名称不能为空。")
+    if not category.company or not category.name:
+        raise ValueError("费用类别的公司和名称不能为空。")
     if category_id and ExpenseCategory.objects.filter(pk=category_id).exclude(company=category.company).exists():
         raise ValueError("既有费用类别的所属公司不能变更。")
     category.full_clean()
     category.save()
     log(user, "configuration", f"expense-category:{category.pk}", {"code": category.code})
-    return {"id": category.pk}
+    return {"id": category.pk, "code": category.code}
 
 
 def save_parameter(data, user):
@@ -366,7 +364,6 @@ def save_staff(data, user):
     profile.position = position
     profile.cost_center = center
     profile.department = department.name[:80] if department else profile.department
-    profile.employee_code = str(data.get("employeeCode", "")).strip()
     profile.active = bool(data.get("active", True))
     profile.can_view_rates = bool(data.get("canViewRates", False))
     profile.can_view_person_amounts = bool(data.get("canViewPersonAmounts", False))
@@ -380,7 +377,7 @@ def save_staff(data, user):
         EmployeeAppointment.objects.create(user=staff_user, company=company, department=department,
             position=position, cost_center=center, starts_on=timezone.localdate(), is_primary=True)
     log(user, "organization", f"staff:{profile.pk}", {"role": profile.role, "company": company.pk if company else None})
-    return {"id": profile.pk}
+    return {"id": profile.pk, "code": profile.employee_code}
 
 
 def save_appointment(data, user):
@@ -474,7 +471,6 @@ def save_project(data, user):
                       or not alternate.is_active or not alternate.erp_profile.active
                       or employee_company(alternate, today) != company.pk or alternate.pk == lead.pk):
         raise ValueError("代理审核人必须是另一名同公司的项目负责人。")
-    project.code = str(data.get("code", "")).strip()
     project.name = str(data.get("name", "")).strip()
     project.company = company
     project.owner_department = department
@@ -490,8 +486,8 @@ def save_project(data, user):
         raise ValueError("项目成本中心必须属于同一公司。")
     project.cost_center = cost_center
     project.archived = bool(data.get("archived", False))
-    if not project.code or not project.name:
-        raise ValueError("项目编号和名称不能为空。")
+    if not project.name:
+        raise ValueError("项目名称不能为空。")
     if closed:
         previous = Project.objects.get(pk=project.pk)
         if any(getattr(project, field) != getattr(previous, field) for field in (
@@ -500,7 +496,7 @@ def save_project(data, user):
         project.save(update_fields=("company", "owner_department", "department", "ownership_confirmed"))
         record("project", project, "confirm_ownership", user, project_data(project), project.pk)
         log(user, "project", f"project:{project.pk}", {"ownership_confirmed": True})
-        return {"id": project.pk}
+        return {"id": project.pk, "code": project.code}
     project.full_clean()
     project.save()
     if not project.assignments.filter(role=ProjectAssignment.LEAD, legacy=False).exists() or previous_lead_id != lead.pk:
@@ -513,7 +509,7 @@ def save_project(data, user):
     assignment["member_ids"] = list(project.members.order_by("pk").values_list("pk", flat=True))
     record("project", project, "assignment", user, assignment, project.pk)
     log(user, "project", f"project:{project.pk}", {"code": project.code})
-    return {"id": project.pk}
+    return {"id": project.pk, "code": project.code}
 
 
 def update_project_members(project, member_ids, today):
@@ -756,7 +752,6 @@ def save_allocation_rule(data, user, profile):
     rule = AllocationRule.objects.select_for_update().filter(pk=rule_id, department=department).first() if rule_id else AllocationRule(department=department)
     if rule is None:
         raise ValueError("规则不存在或成本池部门已改变。")
-    rule.code = str(data.get("code") or "").strip()
     rule.name = str(data.get("name") or "").strip()
     rule.method, rule.weights, rule.beneficiary_ids = rule_settings(data.get("method"), data.get("weights"),
                                                                  data.get("beneficiaries") or [], department)
@@ -769,7 +764,7 @@ def save_allocation_rule(data, user, profile):
     rule.save()
     version = record("allocation_rule", rule, "updated" if rule_id else "created", user, rule_payload(rule))
     log(user, "configuration", f"allocation-rule:{rule.pk}", {"version_id": version.pk})
-    return {"id": rule.pk, "versionId": version.pk}
+    return {"id": rule.pk, "versionId": version.pk, "code": rule.code}
 
 
 def revoke_department_scope(data, user):

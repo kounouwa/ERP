@@ -286,7 +286,7 @@ def ledger(request, profile):
     batches = Allocation.objects.none()
     if show_accounting:
         batches = Allocation.objects.all() if admin else Allocation.objects.filter(company_id=scope_company(profile)) if scope_company(profile) else batches
-    allocations = batches.order_by("-pk").values(
+    allocations = batches.order_by("reference").values(
         "id", "reference", "department", "department_ref_id", "start", "end", "amount", "status", "method",
         "weights", "beneficiary_ids", "rule_version__source_id",
     )

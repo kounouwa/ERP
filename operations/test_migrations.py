@@ -112,6 +112,10 @@ def verify_pilot_upgrade():
     assert migrated.get_model("operations", "FinalAccount").objects.get(pk=17).locked
     assert migrated.get_model("operations", "Project").objects.get(pk=73).owner_department.legacy
     assert migrated.get_model("operations", "ProjectAssignment").objects.get(project_id=73, role="member").legacy
+    assert migrated.get_model("operations", "StaffProfile").objects.get(user_id=member.pk).employee_code == "EMP-0001"
+    assert migrated.get_model("operations", "Allocation").objects.get(pk=5).reference == "PILOT-A"
+    sequences = dict(migrated.get_model("operations", "NumberSequence").objects.values_list("key", "value"))
+    assert sequences["staff"] == 1 and sequences["allocation"] == 0
     entry = migrated.get_model("operations", "Entry").objects.get(pk=96)
     assert entry.department_snapshot == "原交付部" and not entry.ownership_confirmed
 

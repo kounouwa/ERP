@@ -14,8 +14,50 @@ class Role(models.TextChoices):
     MANAGEMENT = "management", "管理层"
 
 
-class Company(models.Model):
-    code = models.CharField("公司编号", max_length=24, unique=True)
+class NumberSequence(models.Model):
+    key = models.CharField("编号类型", max_length=40, unique=True)
+    value = models.PositiveBigIntegerField("当前序号", default=0)
+
+    class Meta:
+        verbose_name = "编号序列"
+        verbose_name_plural = "编号序列"
+
+    def __str__(self):
+        return f"{self.key}: {self.value}"
+
+
+class AutoNumberedModel(models.Model):
+    """Generate a readable, sortable code on save unless legacy data supplies one."""
+
+    numbering_key = None
+    code_field = "code"
+
+    class Meta:
+        abstract = True
+
+    def save(self, *args, **kwargs):
+        field_name = self.code_field
+        code = getattr(self, field_name)
+        generated = False
+        if not code:
+            from .numbering import next_number
+            code = next_number(self.numbering_key)
+            setattr(self, field_name, code)
+            generated = True
+            update_fields = kwargs.get("update_fields")
+            if update_fields is not None and field_name not in update_fields:
+                kwargs["update_fields"] = tuple(update_fields) + (field_name,)
+        was_adding = self._state.adding
+        result = super().save(*args, **kwargs)
+        if was_adding and not generated and code:
+            from .numbering import sync_number
+            sync_number(self.numbering_key, code)
+        return result
+
+
+class Company(AutoNumberedModel):
+    numbering_key = "company"
+    code = models.CharField("公司编号", max_length=24, unique=True, blank=True, editable=False)
     name = models.CharField("公司名称", max_length=120, unique=True)
     active = models.BooleanField("启用", default=True)
 
@@ -28,12 +70,13 @@ class Company(models.Model):
         return f"{self.code} {self.name}"
 
 
-class Department(models.Model):
+class Department(AutoNumberedModel):
+    numbering_key = "department"
     company = models.ForeignKey(Company, verbose_name="所属公司", on_delete=models.PROTECT,
                                 null=True, blank=True, related_name="departments")
     parent = models.ForeignKey("self", verbose_name="上级部门", on_delete=models.PROTECT,
                                null=True, blank=True, related_name="children")
-    code = models.CharField("部门编号", max_length=32)
+    code = models.CharField("部门编号", max_length=32, blank=True, editable=False)
     name = models.CharField("部门名称", max_length=120)
     legacy = models.BooleanField("待确认历史归属", default=False)
     active = models.BooleanField("启用", default=True)
@@ -48,8 +91,9 @@ class Department(models.Model):
         return f"{self.name}（待确认）" if self.legacy else self.name
 
 
-class Position(models.Model):
-    code = models.CharField("岗位编号", max_length=32, unique=True)
+class Position(AutoNumberedModel):
+    numbering_key = "position"
+    code = models.CharField("岗位编号", max_length=32, unique=True, blank=True, editable=False)
     name = models.CharField("岗位名称", max_length=100)
     active = models.BooleanField("启用", default=True)
 
@@ -62,45 +106,51 @@ class Position(models.Model):
         return self.name
 
 
-class CostCenter(models.Model):
+class CostCenter(AutoNumberedModel):
+    numbering_key = "cost-center"
     company = models.ForeignKey(Company, verbose_name="所属公司", on_delete=models.PROTECT,
                                 null=True, blank=True, related_name="cost_centers")
     department = models.ForeignKey(Department, verbose_name="所属部门", on_delete=models.PROTECT,
                                    null=True, blank=True, related_name="cost_centers")
-    code = models.CharField("成本中心编号", max_length=32)
+    code = models.CharField("成本中心编号", max_length=32, blank=True, editable=False)
     name = models.CharField("成本中心名称", max_length=120)
     active = models.BooleanField("启用", default=True)
 
     class Meta:
         verbose_name = "成本中心"
         verbose_name_plural = "成本中心"
+        ordering = ("company_id", "code")
         constraints = [models.UniqueConstraint(fields=("company", "code"), name="erp_cost_center_code")]
 
     def __str__(self):
         return f"{self.code} {self.name}"
 
 
-class ExpenseCategory(models.Model):
+class ExpenseCategory(AutoNumberedModel):
+    numbering_key = "expense-category"
     company = models.ForeignKey(Company, verbose_name="所属公司", on_delete=models.PROTECT,
                                 null=True, blank=True, related_name="expense_categories")
-    code = models.CharField("费用类别编号", max_length=32)
+    code = models.CharField("费用类别编号", max_length=32, blank=True, editable=False)
     name = models.CharField("费用类别", max_length=100)
     active = models.BooleanField("启用", default=True)
 
     class Meta:
         verbose_name = "费用类别"
         verbose_name_plural = "费用类别"
+        ordering = ("company_id", "code")
         constraints = [models.UniqueConstraint(fields=("company", "code"), name="erp_expense_category_code")]
 
     def __str__(self):
         return self.name
 
 
-class StaffProfile(models.Model):
+class StaffProfile(AutoNumberedModel):
+    numbering_key = "staff"
+    code_field = "employee_code"
     user = models.OneToOneField(User, verbose_name="登录账号", on_delete=models.CASCADE, related_name="erp_profile")
     role = models.CharField("业务角色", max_length=16, choices=Role.choices)
     department = models.CharField("所属部门", max_length=80, blank=True)
-    employee_code = models.CharField("员工编号", max_length=32, blank=True, db_index=True)
+    employee_code = models.CharField("员工编号", max_length=32, blank=True, db_index=True, editable=False)
     external_source = models.CharField("外部系统", max_length=40, blank=True)
     external_id = models.CharField("外部员工编号", max_length=80, blank=True)
     company = models.ForeignKey(Company, verbose_name="所属公司", on_delete=models.PROTECT,
@@ -118,6 +168,7 @@ class StaffProfile(models.Model):
     class Meta:
         verbose_name = "人员角色"
         verbose_name_plural = "人员角色"
+        ordering = ("employee_code", "pk")
 
     def __str__(self):
         return str(self.user)
@@ -227,9 +278,10 @@ class AppendOnlyRecord(models.Model):
         raise ValueError("These records are append-only.")
 
 
-class Project(models.Model):
+class Project(AutoNumberedModel):
+    numbering_key = "project"
     PROJECT_TYPES = (("delivery", "客户交付"), ("platform", "平台研发"), ("data", "数据建设"), ("ai", "AI 研发"))
-    code = models.CharField("项目编号", max_length=32, unique=True)
+    code = models.CharField("项目编号", max_length=32, unique=True, blank=True, editable=False)
     name = models.CharField("项目名称", max_length=120)
     project_type = models.CharField("项目类型", max_length=16, choices=PROJECT_TYPES, default="delivery")
     starts_on = models.DateField("项目开始日期", null=True, blank=True)
@@ -256,6 +308,7 @@ class Project(models.Model):
     class Meta:
         verbose_name = "项目分派"
         verbose_name_plural = "项目分派"
+        ordering = ("code",)
 
     def __str__(self):
         return f"{self.code} {self.name}"
@@ -459,7 +512,9 @@ class Entry(models.Model):
         verbose_name = "工时及费用填报"
 
 
-class Allocation(models.Model):
+class Allocation(AutoNumberedModel):
+    numbering_key = "allocation"
+    code_field = "reference"
     HOURS = "hours"
     HEADCOUNT = "headcount"
     BUDGET = "budget"
@@ -467,7 +522,7 @@ class Allocation(models.Model):
     DEPARTMENT = "department"
     METHODS = ((HOURS, "已入账工时"), (HEADCOUNT, "项目人数"), (BUDGET, "冻结预算"),
                (CUSTOM, "自定义比例"), (DEPARTMENT, "部门成本"))
-    reference = models.CharField(max_length=64, unique=True)
+    reference = models.CharField(max_length=64, unique=True, blank=True, editable=False)
     department = models.CharField(max_length=80)
     department_ref = models.ForeignKey(Department, verbose_name="受益部门", on_delete=models.PROTECT,
                                        null=True, blank=True, related_name="allocations")
@@ -487,11 +542,13 @@ class Allocation(models.Model):
 
     class Meta:
         verbose_name = "间接成本分摊"
+        ordering = ("reference",)
 
 
-class AllocationRule(models.Model):
+class AllocationRule(AutoNumberedModel):
+    numbering_key = "allocation-rule"
     department = models.ForeignKey(Department, verbose_name="成本池部门", on_delete=models.PROTECT)
-    code = models.CharField("规则编号", max_length=32)
+    code = models.CharField("规则编号", max_length=32, blank=True, editable=False)
     name = models.CharField("规则名称", max_length=120)
     method = models.CharField("分摊方法", max_length=16, choices=Allocation.METHODS)
     weights = models.JSONField("自定义权重", default=dict, blank=True)
@@ -503,6 +560,7 @@ class AllocationRule(models.Model):
     class Meta:
         verbose_name = "成本分摊规则"
         verbose_name_plural = "成本分摊规则"
+        ordering = ("department_id", "code")
         constraints = [models.UniqueConstraint(fields=("department", "code"), name="erp_allocation_rule_code")]
 
 
@@ -655,4 +713,3 @@ class MarginAlertReview(AppendOnlyRecord):
         verbose_name_plural = "毛利异常反馈与确认"
         ordering = ("-created_at", "-pk")
         indexes = [models.Index(fields=("project", "month", "kind"), name="erp_margin_review_lookup")]
-

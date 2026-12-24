@@ -6,8 +6,10 @@ import PageHelp from '../PageHelp.vue'
 const props = defineProps({ account: Object, search: String })
 const data = ref(null), error = ref(''), selected = ref(''), viewName = ref('')
 const selectedProject = computed(() => data.value?.projects.find(project => String(project.id) === selected.value))
-const evidence = ref([]), evidenceReference = ref(''), evidenceAmount = ref('')
+const evidence = ref([]), evidenceAmount = ref('')
 const expectedOn = ref(new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' }).format(new Date()))
+const nextEvidenceReference = () => `PZ-${expectedOn.value.replaceAll('-', '')}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`
+const evidenceReference = ref(nextEvidenceReference())
 const confirmedAmounts = ref({}), recognizedOn = ref(expectedOn.value)
 const correctionAmounts = ref({}), correctionReasons = ref({}), correctedOn = ref(expectedOn.value)
 const requestKeys = ref({}), saving = ref(false)
@@ -58,7 +60,7 @@ function chooseProject(id) {
   confirmedAmounts.value = {}
   correctionAmounts.value = {}
   correctionReasons.value = {}
-  evidenceReference.value = ''
+  evidenceReference.value = nextEvidenceReference()
   evidenceAmount.value = ''
 }
 
@@ -70,7 +72,7 @@ async function addEvidence() {
     await api('revenue/actions/evidence/', { project: Number(selected.value),
       kind: project.method === '开票' ? 'invoice' : 'acceptance', reference: evidenceReference.value,
       amount: evidenceAmount.value, expectedOn: expectedOn.value })
-    evidenceReference.value = ''; evidenceAmount.value = ''
+    evidenceReference.value = nextEvidenceReference(); evidenceAmount.value = ''
     await load(); await loadEvidence(selected.value)
   } catch (e) { error.value = e.message }
   finally { saving.value = false }
@@ -122,7 +124,7 @@ async function correctRecognition(row) {
 <template v-if="selected && selectedProject">
 <p v-if="selectedProject?.closed" class="quiet" role="status">该项目已最终决算，收入凭据、确认和冲销均为只读。</p>
 <p>项目收入确认方式 <strong>{{ selectedProject.method }}</strong> · 合同金额 {{ cash(selectedProject.contract) }}</p>
-<form v-if="writable && !selectedProject?.closed" class="dashboard-filters" @submit.prevent="addEvidence"><label>凭据编号<input v-model="evidenceReference" maxlength="100" required><span class="field-hint">填签收单或发票编号，最多 100 字。</span></label><label>凭据金额（元）<input v-model="evidenceAmount" type="number" min="0.01" step="0.01" required><span class="field-hint">大于 0，最多两位小数，凭据合计不得超过合同额。</span></label><label>预计签收/开票日期<input v-model="expectedOn" type="date" required></label><button class="button primary" :disabled="saving">录入凭据</button></form>
+<form v-if="writable && !selectedProject?.closed" class="dashboard-filters" @submit.prevent="addEvidence"><label>凭据编号（已自动生成，可改为实际票据号）<input v-model="evidenceReference" maxlength="100" required><span class="field-hint">无需手动填写，可直接提交；如有签收单或发票编号，可替换为实际票据号。</span></label><label>凭据金额（元）<input v-model="evidenceAmount" type="number" min="0.01" step="0.01" required><span class="field-hint">大于 0，最多两位小数，凭据合计不得超过合同额。</span></label><label>预计签收/开票日期<input v-model="expectedOn" type="date" required></label><button class="button primary" :disabled="saving">录入凭据</button></form>
 <div class="table-scroll" tabindex="0" role="region" aria-label="收入凭据与确认明细"><table><thead><tr><th>凭据类型及编号</th><th>预计日期</th><th>凭据金额</th><th>已确认净额</th><th>剩余金额</th><th v-if="writable && !selectedProject?.closed">分次确认</th></tr></thead><tbody>
 <template v-for="item in evidence" :key="item.id"><tr><td>{{ item.kind === 'invoice' ? '开票' : '客户签收/验收' }} · {{ item.reference }}</td><td>{{ item.expectedOn }}</td><td>{{ cash(item.amount) }}</td><td>{{ cash(item.confirmed) }}</td><td>{{ cash(item.remaining) }}</td><td v-if="writable && !selectedProject?.closed"><input v-model="confirmedAmounts[item.id]" type="number" min="0.01" :max="item.remaining" step="0.01" aria-label="本次确认金额（元）"><input v-model="recognizedOn" type="date" aria-label="收入确认日期"><button class="button" :disabled="saving || !recognizedOn || !(Number(confirmedAmounts[item.id]) > 0) || Number(confirmedAmounts[item.id]) > Number(item.remaining)" @click="confirmEvidence(item)">确认收入</button></td></tr>
 <template v-for="recognition in item.recognitions" :key="recognition.id"><tr><td colspan="2">确认记录 #{{ recognition.id }} · {{ recognition.recognizedOn }}</td><td>原确认 {{ cash(recognition.amount) }}</td><td>冲销 {{ cash(recognition.corrected) }}</td><td>净额 {{ cash(recognition.net) }}</td><td v-if="writable && !selectedProject?.closed" class="revenue-correction"><input v-model="correctionAmounts[recognition.id]" type="number" min="0.01" :max="recognition.net" step="0.01" aria-label="冲销金额"><input v-model="correctionReasons[recognition.id]" maxlength="255" placeholder="冲销原因" aria-label="冲销原因"><input v-model="correctedOn" type="date" aria-label="冲销日期"><button class="button" :disabled="saving || Number(correctionAmounts[recognition.id]) <= 0 || !correctionReasons[recognition.id]" @click="correctRecognition(recognition)">更正/冲销</button></td></tr><tr v-for="correction in recognition.corrections" :key="correction.id"><td colspan="6">冲销记录 #{{ correction.id }} · {{ correction.date }} · {{ correction.actor }} · {{ cash(correction.amount) }} · {{ correction.reason }}</td></tr></template></template>

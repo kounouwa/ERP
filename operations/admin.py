@@ -50,6 +50,7 @@ class ImmutableRecords(SuperuserOnly):
 class CompanyAdmin(SuperuserOnly):
     list_display = ("code", "name", "active")
     search_fields = ("code", "name")
+    readonly_fields = ("code",)
 
 
 @admin.register(Department)
@@ -60,7 +61,7 @@ class DepartmentAdmin(SuperuserOnly):
     autocomplete_fields = ("company", "parent")
 
     def get_readonly_fields(self, request, obj=None):
-        return ("company", "legacy") if obj else ("legacy",)
+        return ("code", "company", "legacy") if obj else ("code", "legacy")
 
     def get_form(self, request, obj=None, **kwargs):
         form_class = super().get_form(request, obj, **kwargs)
@@ -88,19 +89,20 @@ class DepartmentAdmin(SuperuserOnly):
 class OrganizationCatalogAdmin(SuperuserOnly):
     list_display = ("code", "name", "active")
     search_fields = ("code", "name")
+    readonly_fields = ("code",)
 
 
 @admin.register(StaffProfile)
 class StaffProfileAdmin(SuperuserOnly):
-    list_display = ("user", "role", "company", "home_department", "position", "active")
+    list_display = ("employee_code", "user", "role", "company", "home_department", "position", "active")
     list_filter = ("role", "company", "active")
     search_fields = ("user__username", "user__first_name", "employee_code")
     autocomplete_fields = ("user", "company", "home_department", "position", "cost_center")
 
     def get_readonly_fields(self, request, obj=None):
         if obj and obj.user.appointments.filter(is_primary=True).exists():
-            return ("user", "company", "home_department", "position", "cost_center", "department")
-        return ("user",) if obj else ()
+            return ("employee_code", "user", "company", "home_department", "position", "cost_center", "department")
+        return ("employee_code", "user") if obj else ("employee_code",)
 
 
 @admin.register(EmployeeAppointment)
@@ -159,6 +161,7 @@ class ProjectForm(forms.ModelForm):
 @admin.register(Project)
 class ProjectAdmin(SuperuserOnly):
     form = ProjectForm
+    readonly_fields = ("code",)
     list_display = ("code", "name", "company", "owner_department", "phase", "lead", "alternate", "archived")
     list_filter = ("company", "owner_department", "phase", "archived")
     search_fields = ("code", "name")

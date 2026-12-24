@@ -130,7 +130,8 @@ def allocate(user, profile, data):
     admin = profile.role == ADMIN_ROLE
     company_id = scope_company(profile)
     batches = Allocation.objects.select_for_update()
-    batch = batches.filter(reference=data["reference"]).first()
+    reference = str(data.get("reference") or "").strip()
+    batch = batches.filter(reference=reference).first() if reference else None
     if batch and not admin and batch.company_id != company_id:
         raise PermissionError("该公司无权使用此分摊单号。")
 
@@ -193,7 +194,11 @@ def allocate(user, profile, data):
               "weights": weights, "beneficiary_ids": beneficiaries, "rule_version": configured_version}
     created = batch is None
     if created:
-        batch, created = batches.get_or_create(reference=data["reference"], defaults={**values, "created_by": user})
+        if reference:
+            batch, created = batches.get_or_create(reference=reference, defaults={**values, "created_by": user})
+        else:
+            batch = Allocation.objects.create(**values, created_by=user)
+            created = True
     if not created:
         same_department = batch.department_ref_id == department.pk
         legacy = admin and batch.company_id is None and batch.department == department.name
@@ -236,4 +241,5 @@ def allocate(user, profile, data):
             track_cost(cost, user, version, rule=method, weight=weights[project.pk], total_weight=total_weight)
     ActionLog.objects.create(actor=user, action="allocate", target=f"allocation:{batch.pk}",
                              details={"status": batch.status, "reason": reason})
-    return JsonResponse({"id": batch.pk, "status": batch.status, "reason": reason, "unallocated": batch.amount - paid})
+    return JsonResponse({"id": batch.pk, "reference": batch.reference, "status": batch.status,
+                         "reason": reason, "unallocated": batch.amount - paid})

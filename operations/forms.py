@@ -56,7 +56,7 @@ class PostForm(forms.Form):
 
 
 class AllocationForm(forms.Form):
-    reference = forms.CharField(max_length=64)
+    reference = forms.CharField(max_length=64, required=False)
     department = forms.CharField(max_length=80, required=False)
     department_id = forms.IntegerField(min_value=1, required=False)
     start = forms.DateField()
