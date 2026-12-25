@@ -33,6 +33,12 @@ body { color: #1e293b; background: #f3f6fb; }
 .workspace { background: #f3f6fb; }
 .tabbar { background: #f3f6fb; }
 .pms-page { max-width: 1520px; margin: 0 auto; padding: 4px 2px 44px; color: #1e293b; }
+.unified-finance-block { max-width: 1520px; margin: 4px auto 0; padding: 4px 2px 36px; }
+.unified-finance-heading { margin: 28px 0 14px; padding-top: 24px; border-top: 1px solid #dfe7f1; }
+.unified-finance-heading h2 { margin: 0; font-size: 22px; font-weight: 730; letter-spacing: -.02em; color: #17243b; }
+.unified-finance-heading p { margin: 6px 0 0; color: #64748b; font-size: 13px; }
+.pms-hub-tabs { margin-bottom: 4px; }
+.pms-projects-hub-head { margin-bottom: 10px; }
 .pms-title { margin: 0; font-size: clamp(24px, 2.2vw, 29px); line-height: 1.25; letter-spacing: -.025em; font-weight: 760; color: #16233a; }
 .pms-page-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; margin: 4px 0 22px; }
 .pms-page-heading > div:first-child { max-width: 900px; }

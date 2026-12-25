@@ -20,6 +20,7 @@ export function workspaceRoute(href, account) {
   const defaultReport = reportKinds.find(([kind]) => account?.reports?.includes(kind))?.[0]
   const report = page === 'final-accounts' ? 'final' : isReport ? url.searchParams.get('kind') || defaultReport : undefined
   const menu = isReport ? 'reports' : page
+  const deliveryPortfolio = page === 'projects' && Boolean(account?.menus?.includes('portfolio'))
   return {
     id: isReport ? 'report:' + (report || '') : page,
     page: menu,
@@ -28,7 +29,7 @@ export function workspaceRoute(href, account) {
     search: url.search,
     hash: url.hash,
     report,
-    allowed: page === 'contact' || Boolean(account?.menus?.includes(menu) && (!isReport || account.reports?.includes(report))),
+    allowed: page === 'contact' || Boolean((account?.menus?.includes(menu) || deliveryPortfolio) && (!isReport || account.reports?.includes(report))),
   }
 }
 

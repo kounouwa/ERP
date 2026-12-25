@@ -6,6 +6,7 @@ import {homeLabel,money} from '../data'
 import ForecastPanel from './ForecastPanel.vue'
 import RevenuePanel from './RevenuePanel.vue'
 import MonthlyTasks from './MonthlyTasks.vue'
+import DeliveryWorkbench from '../components/DeliveryWorkbench.vue'
 const props=defineProps({account:Object,data:Object,active:Boolean,refresh:Number,search:String}),today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai'}).format(new Date()),d=today()
 const filters=ref({project:'',year:d.slice(0,4),month:d.slice(5,7)}),report=ref(null),loading=ref(false),error=ref(''),options=ref([]);let seq=0
 const canRead=computed(()=>props.account.role!=='management'&&props.account.reports?.includes('project')),rows=computed(()=>report.value?.rows||[]),totals=computed(()=>report.value?.totals||{})
@@ -18,6 +19,9 @@ watch(()=>[filters.value.project,filters.value.year,filters.value.month,canRead.
 function quick(month){const x=today();filters.value.year=x.slice(0,4);filters.value.month=month?x.slice(5,7):''}
 </script>
 <template>
+<DeliveryWorkbench :account="account" :active="active" />
+<div class="unified-finance-block">
+<div class="unified-finance-heading"><h2>经营与财务概览</h2><p>预算执行、成本构成、预计完工与收入确认等财务视图集中在这里，与个人研发工作台共用首页。</p></div>
 <h1 class="sr-only">{{ homeLabel }}</h1>
 <MonthlyTasks :account="account" :active="active" :refresh="refresh" compact />
 <section v-if="account.role!=='management'" class="surface dashboard-filter-panel"><h2>预算与成本范围</h2><PageHelp title="首页预算与成本" :active="active" :steps="['用项目和年、月筛选授权范围。系统按期末适用冻结版本显示预算，并汇总期内已入账的成本。','从首页待办进入可用的月度或投入工作，核对详情可打开授权报表。筛选只改变查看范围。']" :anchors="['[data-tutorial=dashboard-period]', '[data-guide=home-monthly], [data-tutorial=dashboard-period]']" /><p>当前范围 {{ period }}</p><div class="dashboard-filters"><label>项目<select v-model="filters.project" :disabled="!canRead||!report"><option value="">全部授权项目</option><option v-for="[id,code,name] in options" :key="id" :value="String(id)">{{ code }} · {{ name }}</option></select></label><label>年份<input data-tutorial="dashboard-period" v-model="filters.year" type="number" min="1900" max="9999"></label><label>月份<select v-model="filters.month"><option value="">全年</option><option v-for="m in 12" :key="m" :value="String(m).padStart(2,'0')">{{ m }}月</option></select></label><button class="button" @click="quick(true)">本月</button><button class="button" @click="quick(false)">本年</button></div><p class="quiet">预算为期间末适用完整冻结版本金额，成本为期间已入账金额。</p></section>
@@ -27,4 +31,5 @@ function quick(month){const x=today();filters.value.year=x.slice(0,4);filters.va
 <RevenuePanel :active="active" v-if="['finance','management','admin'].includes(account.role)" :account="account" :search="search" />
 <div v-if="account.role!=='management'" class="dashboard-panels dashboard-cost-panels"><section class="surface"><h2>成本构成 · {{ period }}</h2><div v-if="totals.cost!=null&&cats.length" class="dashboard-pie-layout"><div class="dashboard-donut" :style="pie" role="img" :aria-label="cats.map(x=>x.label+' '+money(x.value)+' '+pct(x).toFixed(1)+'%').join('，')"><span>{{ money(sum) }}</span></div><ul class="dashboard-category-list"><li v-for="(x,i) in cats" :key="x.key"><span><i :style="{background:['#3178b7','#e0a440','#59a58d'][i]}"></i>{{ x.label }}</span><strong>{{ money(x.value) }}</strong><small>{{ pct(x).toFixed(1) }}%</small></li></ul></div><p v-else-if="report?.laborBreakdownRestricted">当前范围包含可识别的个人成本，实际总额、分类金额和占比受逐人金额权限限制。</p><p v-else>{{ projects.length&&totals.cost==null?'当前账号没有实际成本金额查看权限':visible?'所选范围没有已入账成本':'所选范围没有项目记录' }}</p></section><section class="surface"><h2>项目状态与待办</h2><span>实时口径</span><p>{{ (props.data?.projects||[]).length }} 个授权项目</p><a href="/timesheets/">查看待办</a></section></div>
 <section v-if="account.role!=='management'" class="surface ledger-panel dashboard-table"><h2>项目预算与成本 · {{ period }}</h2><div class="table-scroll"><table><thead><tr><th>项目编号</th><th>项目名称</th><th>主责部门</th><th>冻结预算</th><th>已入账成本</th></tr></thead><tbody><tr v-for="x in projects" :key="x.id"><td>{{ x.code }}</td><td>{{ x.project||x.name }}</td><td>{{ x.department||'—' }}</td><td>{{ x.budget==null?'无金额权限':money(x.budget) }}</td><td>{{ x.cost==null?'无金额权限':money(x.cost) }}</td></tr><tr v-if="!projects.length"><td colspan="5">{{ loading?'正在加载':'所选范围没有授权项目' }}</td></tr></tbody></table></div></section>
+</div>
 </template>

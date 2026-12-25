@@ -11,7 +11,7 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
-from operations.models import Project, ProjectMilestone
+from operations.models import ActionLog, Project, ProjectMilestone
 from operations.services import access_profile
 
 from . import services
@@ -358,7 +358,7 @@ def overview(request, profile):
         action_items.append({"id": "task-" + str(task.pk), "kindLabel": "任务", "title": task.title,
                              "context": (task.iteration.name if task.iteration_id else task.get_target_type_display() if False else
                                          services.ITEM_LABELS.get(task.target_type, "任务")),
-                             "href": (task_target_href(task) or "/workbench/"), "dueDate": task.due_date,
+                             "href": (task_target_href(task) or "/"), "dueDate": task.due_date,
                              "urgency": urgency, "taskId": task.pk})
     nodes = (FlowNode.objects.filter(status__in=["in_progress", "returned"]).filter(owner=user)
              .select_related("owner", "template_stage").order_by("end_date", "id")[:30])
@@ -405,7 +405,7 @@ def task_target_href(task):
         return services.target_link(task.node.target_type, task.node.target_id)
     if task.iteration_id:
         return f"/iterations/?open={task.iteration_id}"
-    return "/workbench/"
+    return "/"
 
 
 @endpoint("GET")
@@ -850,7 +850,7 @@ def tasks(request, profile):
                           {"task": task.pk})
     services.notify(task.owner, request.user, "task", f"你有一项新任务：{task.title}",
                     services.task_target_ref(target_type, target_id)["href"] if services.task_target_ref(target_type, target_id)
-                    else "/workbench/")
+                    else "/")
     return JsonResponse({"task": services.task_data(task)}, status=201)
 
 
@@ -878,7 +878,7 @@ def task_detail(request, profile, pk):
         old_owner = task.owner_id
         task.owner = _user(data.get("ownerId"), "任务负责人")
         if task.owner_id != old_owner:
-            services.notify(task.owner, request.user, "task", f"你被指派了任务：{task.title}", "/workbench/")
+            services.notify(task.owner, request.user, "task", f"你被指派了任务：{task.title}", "/")
     if "dueDate" in data:
         task.due_date = services.parse_date(data.get("dueDate"))
     if "iterationId" in data:
@@ -935,13 +935,46 @@ def notifications(request, profile):
 
 @endpoint("GET")
 def activity(request, profile):
-    rows = ActivityLog.objects.select_related("actor").order_by("-created_at", "-id")
     target_type = request.GET.get("targetType")
+    source = request.GET.get("source") or ""
     keyword = request.GET.get("q", "").strip()
-    if target_type:
-        rows = rows.filter(target_type=target_type)
-    if keyword:
-        rows = rows.filter(Q(summary__icontains=keyword) | Q(actor__username__icontains=keyword))
-    total = rows.count()
-    items = list(rows[:300])
-    return JsonResponse({"activity": [services.activity_data(log) for log in items], "activityTotal": total})
+    combined = []
+    delivery_total = 0
+    finance_total = 0
+    if source in ("", "delivery"):
+        rows = ActivityLog.objects.select_related("actor").order_by("-created_at", "-id")
+        if target_type:
+            rows = rows.filter(target_type=target_type)
+        if keyword:
+            rows = rows.filter(Q(summary__icontains=keyword) | Q(actor__username__icontains=keyword))
+        delivery_total = rows.count()
+        combined.extend(services.activity_data(log) for log in rows[:300])
+    if source in ("", "finance") and services.is_admin(request.user, profile):
+        rows = ActionLog.objects.select_related("actor").order_by("-created_at", "-id")
+        if target_type:
+            rows = rows.filter(target__startswith=target_type + ":")
+        if keyword:
+            rows = rows.filter(Q(target__icontains=keyword) | Q(action__icontains=keyword) |
+                               Q(actor__username__icontains=keyword))
+        finance_total = rows.count()
+        finance_actions = {"entry": "首次填报投入", "revise": "退回后重提", "review": "审核投入",
+                           "post": "核算并入账", "budget": "编制预算", "freeze": "冻结预算",
+                           "allocate": "成本分摊", "close": "项目决算确认", "export": "导出报表",
+                           "coordinate": "协调人员投入", "final_draft": "保存决算预填写",
+                           "confirm_entry": "确认投入归属"}
+        for log in rows[:300]:
+            target_kind, _, raw_id = str(log.target or "").partition(":")
+            try:
+                target_id = int(raw_id) if raw_id else None
+            except ValueError:
+                target_id = None
+            combined.append({
+                "id": f"finance-{log.pk}", "source": "finance", "sourceLabel": "财务运营",
+                "actor": services.user_ref(log.actor), "action": log.action,
+                "targetType": target_kind if target_kind in ("entry", "budget", "project", "report", "user", "final_account") else "finance",
+                "targetId": target_id, "summary": f"{finance_actions.get(log.action, log.action)} · {log.target}",
+                "detail": log.details, "createdAt": log.created_at,
+            })
+    combined.sort(key=lambda row: row["createdAt"], reverse=True)
+    return JsonResponse({"activity": combined, "activityTotal": delivery_total + finance_total,
+                         "sources": {"delivery": delivery_total, "finance": finance_total}})

@@ -47,7 +47,7 @@ ROLE_MENUS = {
     Role.MANAGEMENT: ("home", "reports", "monthly"),
     ADMIN_ROLE: ("home", "organization", "projects", "budgets", "timesheets", "costs", "reports", "system", "monthly"),
 }
-DELIVERY_MENUS = ("workbench", "portfolio", "requirements", "topics", "stories", "iterations",
+DELIVERY_MENUS = ("portfolio", "requirements", "topics", "stories", "iterations",
                   "system-versions", "workflow-templates", "delivery-audit")
 ENTRY_ROLES = (Role.MEMBER, Role.LEAD, Role.RESOURCE, Role.FINANCE)
 OPERATIONS = {

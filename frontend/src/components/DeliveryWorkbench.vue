@@ -56,7 +56,7 @@ onMounted(load)
       <ul v-else class="pms-notification-list">
         <li v-for="note in data.notifications" :key="note.id" :class="{ unread: !note.read }">
           <span class="pms-badge" :class="`tone-${badgeClass(note.kind === 'task' ? 'blue' : 'violet')}`">{{ note.kindLabel }}</span>
-          <a :href="note.link || '/workbench/'">{{ note.message }}</a><small>{{ fmtDateTime(note.createdAt) }}</small>
+          <a :href="note.link || '/'">{{ note.message }}</a><small>{{ fmtDateTime(note.createdAt) }}</small>
         </li>
       </ul>
     </div>
@@ -107,7 +107,7 @@ onMounted(load)
               <div v-if="!data.projects.length" class="pms-empty small">当前账号没有可见的交付项目。</div>
               <ul v-else class="pms-progress-list">
                 <li v-for="project in data.projects" :key="project.id">
-                  <div class="pms-progress-head"><a :href="`/portfolio/?open=${project.id}`">{{ project.title }}</a>
+                  <div class="pms-progress-head"><a :href="`/projects/?view=portfolio&open=${project.id}`">{{ project.title }}</a>
                     <span class="pms-badge" :class="`tone-${badgeClass(project.health)}`">{{ project.healthLabel }}</span></div>
                   <small>{{ project.businessLine || project.department || '—' }} · 项目经理 {{ project.lead?.name || '—' }}</small>
                   <div class="pms-progress-line"><span :style="{ width: project.progress.percent + '%' }"></span></div>
@@ -129,7 +129,7 @@ onMounted(load)
           </section>
           <section class="pms-card pms-tip-card">
             <h2>快速开始</h2>
-            <div class="pms-quick-links"><a href="/portfolio/">企业项目看板 →</a><a href="/requirements/">需求管理 →</a><a href="/stories/">故事管理 →</a><a href="/iterations/">迭代计划 →</a><a href="/system-versions/">系统版本管理 →</a></div>
+            <div class="pms-quick-links"><a href="/projects/?view=portfolio">企业项目看板 →</a><a href="/requirements/">需求管理 →</a><a href="/stories/">故事管理 →</a><a href="/iterations/">迭代计划 →</a><a href="/system-versions/">系统版本管理 →</a></div>
           </section>
         </aside>
       </div>

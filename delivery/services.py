@@ -375,7 +375,7 @@ def task_target_ref(target_type, target_id):
     if target_type == "project":
         obj = Project.objects.filter(pk=target_id).first()
         return {"type": "project", "id": obj.pk, "title": obj.name, "key": obj.code,
-                "href": f"/portfolio/?open={obj.pk}"} if obj else None
+                "href": f"/projects/?view=portfolio&open={obj.pk}"} if obj else None
     if target_type == "iteration":
         obj = Iteration.objects.filter(pk=target_id).first()
         return {"type": "iteration", "id": obj.pk, "title": obj.name, "key": item_key("iteration", obj.pk),
@@ -395,8 +395,9 @@ def notification_data(item):
 
 
 def activity_data(log):
-    return {"id": log.pk, "actor": user_ref(log.actor), "action": log.action, "targetType": log.target_type,
-            "targetId": log.target_id, "summary": log.summary, "detail": log.detail, "createdAt": log.created_at}
+    return {"id": log.pk, "source": "delivery", "sourceLabel": "研发交付", "actor": user_ref(log.actor),
+            "action": log.action, "targetType": log.target_type, "targetId": log.target_id,
+            "summary": log.summary, "detail": log.detail, "createdAt": log.created_at}
 
 
 def find_target(target_type, target_id):
@@ -439,12 +440,12 @@ def can_edit_node(user, profile, node):
 
 def target_link(target_type, target_id):
     if target_type == "project":
-        return f"/portfolio/?open={target_id}"
+        return f"/projects/?view=portfolio&open={target_id}"
     if target_type == "iteration":
         return f"/iterations/?open={target_id}"
     if target_type in ITEM_MODELS:
         return f"/{target_type}s/?open={target_id}"
-    return "/workbench/"
+    return "/"
 
 
 @transaction.atomic

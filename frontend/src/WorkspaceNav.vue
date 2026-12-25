@@ -1,6 +1,6 @@
 <script setup>
 import { BookOpenText, Building2, Calculator, CalendarDays, CalendarRange, ChartColumn, ChevronDown, ChevronRight,
-  ClipboardList, FileChartColumn, FileText, FolderKanban, Gauge, House, Layers, ListTodo, MessagesSquare,
+  ClipboardList, FileChartColumn, FileText, FolderKanban, House, Layers, MessagesSquare,
   ScrollText, Settings, Timer, Wallet, Workflow } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
 import { nav } from './data'
@@ -10,14 +10,16 @@ const props = defineProps({ account: Object, route: Object, idPrefix: String })
 const expanded = ref({ business: true, reports: false, delivery: true, governance: true })
 const icons = { home: House, organization: Building2, projects: FolderKanban, budgets: Wallet,
   timesheets: Timer, costs: Calculator, reports: ChartColumn, system: Settings, monthly: CalendarDays,
-  workbench: ListTodo, portfolio: Gauge, requirements: ClipboardList, topics: BookOpenText, stories: FileText,
+  requirements: ClipboardList, topics: BookOpenText, stories: FileText,
   iterations: CalendarRange, 'system-versions': Layers, 'workflow-templates': Workflow,
   'delivery-audit': ScrollText, contact: MessagesSquare }
 const link = key => {
   const [, href, label] = nav.find(([item]) => item === key)
   return { key, href, label, icon: icons[key] }
 }
-const business = computed(() => ['projects', 'budgets', 'timesheets'].filter(key => props.account.menus.includes(key)).map(link))
+const business = computed(() => ['projects', 'budgets', 'timesheets']
+  .filter(key => props.account.menus.includes(key) || (key === 'projects' && props.account.menus.includes('portfolio')))
+  .map(link))
 const reports = computed(() => props.account.menus.includes('reports')
   ? reportKinds.filter(([kind]) => props.account.reports.includes(kind)).map(([kind, label]) => ({
     key: 'report:' + kind, href: kind === 'final' ? '/final-accounts/' : '/reports/?kind=' + kind, label, icon: FileChartColumn,
@@ -27,9 +29,7 @@ const delivery = computed(() => ['requirements', 'topics', 'stories', 'iteration
 const governance = computed(() => ['workflow-templates', 'delivery-audit']
   .filter(key => props.account.menus.includes(key)).map(link))
 const groups = computed(() => [
-  { ...link('workbench') },
   { ...link('home') },
-  { ...link('portfolio') },
   { key: 'delivery', label: '研发管理', icon: Layers, children: delivery.value },
   { ...link('monthly'), label: props.account.role === 'management' ? '毛利预警' : link('monthly').label },
   { ...link('organization') },

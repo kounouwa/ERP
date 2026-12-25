@@ -4,7 +4,7 @@ from django.contrib.auth import get_user_model
 from django.test import Client, TestCase
 from django.utils import timezone
 
-from operations.models import Project, ProjectMilestone, Role, StaffProfile
+from operations.models import ActionLog, Project, ProjectMilestone, Role, StaffProfile
 
 from .models import (
     DeliveryTask, FlowNode, Iteration, Notification, ProjectProfile, Requirement, Story, SystemVersion,
@@ -283,10 +283,22 @@ class DeliveryApiTest(TestCase):
         response = self.post("notifications/", {"id": "all"})
         self.assertEqual(response.json()["unread"], 0)
         self.assertEqual(self.client.get("/api/erp/delivery/notifications/").json()["unread"], 0)
+        ActionLog.objects.create(actor=self.admin, action="export", target="report:project", details={"kind": "project"})
         self.login(self.admin)
         logs = self.client.get("/api/erp/delivery/activity/?q=任务").json()
         self.assertGreaterEqual(logs["activityTotal"], 1)
         self.assertTrue(any(row["action"] in ("task_created", "task_updated") for row in logs["activity"]))
+        # The unified audit timeline contains both the original finance/operations log and delivery activity.
+        unified = self.client.get("/api/erp/delivery/activity/").json()
+        self.assertGreaterEqual(unified["sources"]["delivery"], 1)
+        self.assertEqual(unified["sources"]["finance"], 1)
+        self.assertTrue(any(row["source"] == "finance" and row["action"] == "export" for row in unified["activity"]))
+        finance = self.client.get("/api/erp/delivery/activity/?source=finance").json()
+        self.assertTrue(finance["activity"])
+        self.assertTrue(all(row["source"] == "finance" for row in finance["activity"]))
         # Non-admin cannot alter arbitrary tasks or update someone else's item.
         self.login(self.other)
         self.assertEqual(self.post(f"tasks/{task['id']}/", {"status": "done"}).status_code, 403)
+        private = self.client.get("/api/erp/delivery/activity/?source=finance").json()
+        self.assertEqual(private["activityTotal"], 0)
+        self.assertTrue(all(row["source"] == "delivery" for row in self.client.get("/api/erp/delivery/activity/").json()["activity"]))

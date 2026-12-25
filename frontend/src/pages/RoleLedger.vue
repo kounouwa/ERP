@@ -10,6 +10,7 @@ import { ancillaryHelp, organizationHelp, reportHelp } from '../page-tutorials'
 import PageHelp from '../PageHelp.vue'
 import Dashboard from './Dashboard.vue'
 import ProjectPlanning from './ProjectPlanning.vue'
+import DeliveryPortfolio from '../components/DeliveryPortfolio.vue'
 
 const props = defineProps({ route: Object, account: Object, adminUrl: String, active: Boolean, refresh: Number })
 const emit = defineEmits(['navigate', 'replace-query'])
@@ -17,6 +18,14 @@ const uid = useId()
 const actionSubmission = pendingSubmission()
 const entitySubmission = pendingSubmission()
 const query = new URLSearchParams(props.route.search)
+const canProjectRecords = computed(() => props.account.menus.includes('projects'))
+const projectView = ref(query.get('view') === 'portfolio' || !canProjectRecords.value ? 'portfolio' : 'records')
+const deliveryOptions = ref(null)
+watch(() => props.route.search, search => {
+  const view = new URLSearchParams(search).get('view')
+  if (view === 'portfolio') projectView.value = 'portfolio'
+  else if (view === 'records' && canProjectRecords.value) projectView.value = 'records'
+})
 const reportKeys = ['company', 'department', 'project', 'person', 'year', 'month', 'quarter', 'from', 'to']
 const routeReportFilters = searchParams => Object.fromEntries(reportKeys.map(key => [key, searchParams.get(key) || '']))
 const data = ref(null)
@@ -269,6 +278,12 @@ async function load() {
   const sequence = ++loadSequence
   loading.value = true
   error.value = ''
+  if (section.value === 'projects' && !canProjectRecords.value) {
+    // 管理层没有财务项目档案权限时，项目管理入口只加载其可见的企业交付看板。
+    data.value = { projects: [], entries: [], budgets: [], costDetails: [] }
+    loading.value = false
+    return
+  }
   try {
     if (section.value === 'organization') {
       const payload = await api('organization/')
@@ -895,6 +910,15 @@ watch([() => props.active, () => props.refresh], async ([active], previous) => {
   <Dashboard v-if="section === 'home' && data" :account="account" :data="data" :active="active" :refresh="refresh" :search="route.search" />
 
   <template v-else-if="section === 'projects' && data">
+    <div class="pms-page pms-projects-hub-head">
+      <div class="pms-page-heading"><div><h1 class="pms-title">项目管理</h1><p>统一的项目管理入口：在同一个工作区查看项目档案与财务视图，或切换到企业交付看板跟踪健康、进度、流程与里程碑。</p></div></div>
+      <div class="pms-tabs-row pms-hub-tabs" role="tablist" aria-label="项目管理视图">
+        <button v-if="canProjectRecords" type="button" role="tab" :aria-selected="projectView === 'records'" :class="{ active: projectView === 'records' }" @click="projectView = 'records'">项目档案与财务</button>
+        <button type="button" role="tab" :aria-selected="projectView === 'portfolio'" :class="{ active: projectView === 'portfolio' }" @click="projectView = 'portfolio'">企业交付看板</button>
+      </div>
+    </div>
+    <DeliveryPortfolio v-if="projectView === 'portfolio'" :route="route" :account="account" :options="deliveryOptions" @options="deliveryOptions = $event" />
+    <template v-else>
     <section class="surface ledger-panel">
       <h1 class="sr-only">项目管理</h1>
       <div class="report-filters" aria-label="项目筛选">
@@ -918,6 +942,7 @@ watch([() => props.active, () => props.refresh], async ([active], previous) => {
       <div class="table-footer">共 {{ visibleProjects.length }} 条</div>
     </section>
     <ProjectPlanning v-if="canAccount" :active="active" :projects="projectRows" :account="account" />
+    </template>
   </template>
 
   <template v-else-if="section === 'budgets' && data">
@@ -1135,14 +1160,10 @@ watch([() => props.active, () => props.refresh], async ([active], previous) => {
       <form class="report-filters" @submit.prevent="saveMarginPercent"><label>月度预算毛利率警戒线（%，留空停用）<input v-model="marginPercent" data-guide="system-settings" type="number" min="0" max="100" step="1"></label><button class="button primary" type="submit">保存毛利率警戒线</button></form>
       <div class="table-scroll" tabindex="0" role="region" aria-label="系统参数表格"><table><thead><tr><th>参数</th><th>值</th><th>更新于（北京时间）</th></tr></thead><tbody><tr v-for="item in systemData.parameters" :key="item.key"><td>{{ item.label }}</td><td>{{ orgRowLabel(item.value) }}</td><td>{{ dateTime(item.updated_at) }}</td></tr></tbody></table></div>
     </section>
-    <section class="surface ledger-panel">
-      <div class="section-heading"><h2>操作日志</h2></div>
-      <form class="report-filters" @submit.prevent="filterLogs()"><label>动作<input v-model="systemFilters.action" data-tutorial="system-log" placeholder="例如 export"></label><label>对象<input v-model="systemFilters.target" placeholder="例如 entry:"></label><button class="button primary" type="submit"><Search :size="15" />查询日志</button></form>
-      <div class="table-scroll" tabindex="0" role="region" aria-label="操作日志表格"><table><thead><tr><th>时间（北京时间）</th><th>操作人</th><th>动作</th><th>对象</th><th>详情</th></tr></thead><tbody>
-        <tr v-for="item in systemData.logs" :key="item.id"><td>{{ dateTime(item.createdAt) }}</td><td>{{ item.actor }}</td><td>{{ item.action }}</td><td>{{ item.target }}</td><td><pre>{{ JSON.stringify(item.details, null, 2) }}</pre></td></tr>
-        <tr v-if="!systemData.logs.length"><td class="empty" colspan="5">当前筛选范围内没有日志</td></tr>
-      </tbody></table></div>
-      <div v-if="logPage || systemData.nextLogPage" class="ledger-toolbar"><button v-if="logPage" class="button" @click="filterLogs()">返回最新</button><button v-if="systemData.nextLogPage" class="button" @click="filterLogs(systemData.nextLogPage)">查看更早</button></div>
+    <section class="surface ledger-panel" data-tutorial="system-log">
+      <div class="section-heading"><h2>操作日志与统一审计</h2></div>
+      <div class="pms-card-head"><div><p>原有财务 / 运营操作日志不再单独维护第二套列表，已与研发交付协作记录汇合为一个审计时间线。这里保留系统参数与权限配置，统一审计请进入「审计日志」。</p></div></div>
+      <a class="button primary" href="/delivery-audit/">打开统一审计日志</a>
     </section>
   </template>
 
