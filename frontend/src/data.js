@@ -2,6 +2,15 @@ export const homeLabel = '首页'
 
 export const nav = [
   ['home', '/', homeLabel],
+  ['workbench', '/workbench/', '我的工作台'],
+  ['portfolio', '/portfolio/', '企业项目看板'],
+  ['requirements', '/requirements/', '需求管理'],
+  ['topics', '/topics/', '专题管理'],
+  ['stories', '/stories/', '故事管理'],
+  ['iterations', '/iterations/', '迭代计划'],
+  ['system-versions', '/system-versions/', '系统版本管理'],
+  ['workflow-templates', '/workflow-templates/', '流程模板'],
+  ['delivery-audit', '/delivery-audit/', '审计日志'],
   ['monthly', '/monthly/', '月度项目工作'],
   ['organization', '/organization/', '组织管理'],
   ['projects', '/projects/', '项目管理'],

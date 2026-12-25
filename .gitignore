@@ -46,3 +46,12 @@ dist/
 
 # Shared agent memory kept on the local workstation
 .memsearch/
+
+# Craft Anything local project metadata and build logs
+/craft.json
+/feed.json
+/usage.json
+/build-activity.log
+/capture/
+/inbox/
+/investigation.cany/

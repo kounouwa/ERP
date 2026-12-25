@@ -22,6 +22,7 @@ def frontend_home(request):
 
 urlpatterns = [
     path("", frontend_home, name="frontend-home"),
+    path("api/erp/delivery/", include("delivery.urls")),
     path("api/erp/", include("operations.urls")),
     path("admin/", admin.site.urls),
     path("api/csrf/", views.csrf),

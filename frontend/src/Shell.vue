@@ -10,6 +10,10 @@ import WorkspaceNav from './WorkspaceNav.vue'
 import Contact from './pages/Contact.vue'
 import RoleLedger from './pages/RoleLedger.vue'
 import MonthlyWorkbench from './pages/MonthlyWorkbench.vue'
+import DeliveryWorkspace from './components/DeliveryWorkspace.vue'
+
+const deliveryPages = ['workbench', 'portfolio', 'requirements', 'topics', 'stories', 'iterations',
+  'system-versions', 'workflow-templates', 'delivery-audit']
 
 const account = shallowRef(null)
 const roles = ref([])
@@ -390,6 +394,8 @@ onUnmounted(() => {
           </div>
           <div v-for="tab in mountedTabs" v-show="route?.allowed && route.id === tab.id" :key="scope + tab.id" class="workspace-view">
             <Contact v-if="tab.page === 'contact'" :active="route?.id === tab.id" :ref="view => bindView(tab.id, view)" />
+            <DeliveryWorkspace v-else-if="deliveryPages.includes(tab.page)" :route="tab" :account="account"
+              :active="route?.allowed && route.id === tab.id" />
             <MonthlyWorkbench v-else-if="tab.page === 'monthly'" :ref="view => bindView(tab.id, view)"
               :route="tab" :account="account" :active="route?.allowed && route.id === tab.id" :refresh="refresh" />
             <RoleLedger v-else :ref="view => bindView(tab.id, view)" :route="tab.id === 'home' && route?.id === 'home' ? route : tab" :account="account" :admin-url="adminUrl"

@@ -47,6 +47,8 @@ ROLE_MENUS = {
     Role.MANAGEMENT: ("home", "reports", "monthly"),
     ADMIN_ROLE: ("home", "organization", "projects", "budgets", "timesheets", "costs", "reports", "system", "monthly"),
 }
+DELIVERY_MENUS = ("workbench", "portfolio", "requirements", "topics", "stories", "iterations",
+                  "system-versions", "workflow-templates", "delivery-audit")
 ENTRY_ROLES = (Role.MEMBER, Role.LEAD, Role.RESOURCE, Role.FINANCE)
 OPERATIONS = {
     "budget": (Role.LEAD,), "edit-budget": (Role.LEAD,), "revise-budget": (Role.LEAD,),
@@ -90,7 +92,7 @@ def identity(user):
             "canViewRates": bool(profile and allows_rates(profile)),
             "canViewPersonAmounts": bool(profile and allows_person_amounts(profile)),
             "reports": [kind for kind, (_, roles) in REPORTS.items() if profile and profile.role in roles],
-            "menus": ROLE_MENUS.get(profile.role if profile else None, ()),
+            "menus": (*ROLE_MENUS.get(profile.role if profile else None, ()), *DELIVERY_MENUS),
             "guideSeen": UsageGuideResult.objects.filter(user=user).exists()}
 
 

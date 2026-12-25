@@ -1,0 +1,40 @@
+<script setup>
+import { onMounted, reactive, ref } from 'vue'
+import { api } from '../erp-api'
+import { actionLabels, apiError, fmtDateTime } from '../delivery-utils'
+
+const props = defineProps({ options: Object, account: Object })
+const rows = ref([])
+const total = ref(0)
+const loading = ref(true)
+const error = ref('')
+const filters = reactive({ q: '', targetType: '' })
+const actionTone = action => /deleted|returned/.test(action) ? 'red' : /completed|published|default/.test(action) ? 'green' : /created|started/.test(action) ? 'blue' : 'violet'
+async function load() {
+  loading.value = true; error.value = ''
+  try { const query = new URLSearchParams(); for (const [k, v] of Object.entries(filters)) if (v) query.set(k, v)
+    const result = await api('delivery/activity/' + (query.toString() ? '?' + query : '')); rows.value = result.activity; total.value = result.activityTotal }
+  catch (failure) { error.value = apiError(failure) } finally { loading.value = false }
+}
+function reset() { Object.assign(filters, { q: '', targetType: '' }); load() }
+onMounted(load)
+</script>
+
+<template>
+  <div class="pms-page">
+    <div class="pms-page-heading"><div><h1 class="pms-title">审计日志</h1><p>查看研发交付协作中的流程推进、需求、专题、故事、迭代、系统版本与模板配置操作留痕。</p></div>
+      <div class="pms-heading-actions"><button type="button" class="pms-btn" :disabled="loading" @click="load">↻ 刷新</button></div></div>
+    <div v-if="error" class="pms-alert error" role="alert">{{ error }}</div>
+    <section class="pms-card">
+      <div class="pms-filter-row"><input v-model="filters.q" placeholder="搜索操作摘要或操作人账号…" aria-label="搜索审计日志">
+        <select v-model="filters.targetType" aria-label="对象类型"><option value="">全部对象</option><option value="requirement">需求</option><option value="topic">专题</option><option value="story">故事</option><option value="project">项目</option><option value="iteration">迭代</option><option value="version">系统版本</option><option value="template">流程模板</option><option value="system">业务系统</option><option value="task">任务</option></select>
+        <button type="button" class="pms-btn small primary" :disabled="loading" @click="load">查询</button><button type="button" class="pms-btn small" @click="reset">重置</button><span class="pms-soft-count">共 {{ total }} 条</span></div>
+      <div v-if="loading" class="pms-loading">正在加载审计日志…</div>
+      <div v-else-if="!rows.length" class="pms-empty">当前没有符合条件的操作记录。</div>
+      <div v-else class="pms-table-scroll"><table class="pms-table audit"><thead><tr><th>时间</th><th>操作人</th><th>动作</th><th>对象</th><th>操作摘要</th></tr></thead>
+        <tbody><tr v-for="row in rows" :key="row.id"><td><small>{{ fmtDateTime(row.createdAt) }}</small></td><td>{{ row.actor?.name || '系统' }}<small class="pms-cell-note">{{ row.actor?.username || '—' }}</small></td>
+          <td><span class="pms-badge" :class="`tone-${actionTone(row.action)}`">{{ actionLabels[row.action] || row.action }}</span></td><td>{{ row.targetType || '—' }}<small v-if="row.targetId" class="pms-cell-note">#{{ row.targetId }}</small></td>
+          <td><strong>{{ row.summary }}</strong><details v-if="row.detail && Object.keys(row.detail).length" class="pms-audit-detail"><summary>查看详情</summary><pre>{{ JSON.stringify(row.detail, null, 2) }}</pre></details></td></tr></tbody></table></div>
+    </section>
+  </div>
+</template>
