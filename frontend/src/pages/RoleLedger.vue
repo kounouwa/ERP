@@ -293,6 +293,20 @@ const tasks = computed(() => (entryCatalog.value?.tasks || []).filter(row => row
 const recentOwnEntries = computed(() => [...entryRows.value]
   .filter(row => row.mine && (!current.value || row.id !== current.value.row?.id))
   .sort((a, b) => b.id - a.id).slice(0, 5))
+const proxyPeople = computed(() => props.account?.superuser && current.value?.action === 'entry'
+  ? (entryCatalog.value?.people || []) : [])
+const proxyMeId = computed(() => entryCatalog.value?.me?.id ?? null)
+const proxyPerson = computed(() => proxyPeople.value.find(person => person.id === values.value.authorId) || null)
+const proxyMode = computed(() => Boolean(proxyPerson.value && proxyMeId.value && proxyPerson.value.id !== proxyMeId.value))
+function proxyPersonLabel(person) {
+  const self = person.id === proxyMeId.value
+  return [
+    person.name,
+    person.username ? `（${person.username}）` : '',
+    person.employeeCode || '',
+    self ? '本人' : (person.department || ''),
+  ].filter(Boolean).join(' · ')
+}
 const entryHours = computed(() => Number(values.value.hours) || 0)
 const enteredMinutes = computed(() => Math.round(entryHours.value * 60))
 const remainingAfterEntry = computed(() => entryQuota.value
@@ -324,6 +338,13 @@ watch(() => ['entry', 'revise'].includes(current.value?.action) ? values.value.p
     const available = catalog.tasks.filter(row => row.stage__name === values.value.stage)
     if (values.value.task && available.length && !available.some(row => row.name === values.value.task)) {
       values.value.task = available[0].name
+    }
+    if (current.value?.action === 'entry' && props.account?.superuser) {
+      const people = catalog.people || []
+      if (!people.some(person => person.id === values.value.authorId)) {
+        const self = people.find(person => person.id === catalog.me?.id)
+        values.value.authorId = (self || people[0])?.id ?? null
+      }
     }
   } catch (failure) {
     if (!cancelled) dialogError.value = failure.message
@@ -608,12 +629,17 @@ async function runAction(action, row) {
   if (saving.value) return
   saving.value = true
   dialogError.value = ''
+  let proxyName = ''
   try {
     const payload = action === 'close' ? { project: row.id } : { ...values.value }
     if (action === 'entry' || action === 'revise') {
       payload.expense = payload.expense || 0
       payload.minutes = Math.round((Number(payload.hours) || 0) * 60)
       delete payload.hours
+      if (action === 'entry' && props.account?.superuser && values.value.authorId) {
+        payload.author = values.value.authorId
+        if (proxyMode.value) proxyName = proxyPerson.value?.name || '所选人员'
+      }
       delete payload.authorId
     }
     if (action === 'allocate') prepareWeights(payload, payload.department_id)
@@ -630,7 +656,7 @@ async function runAction(action, row) {
       ['budget', 'revise-budget'].includes(action) ? 'B-' + result.id : action === 'entry' ? '#' + result.id : ''
     const confirmation = result.status === 'pending' ? result.reason === 'zero_weight'
       ? '已保存待分摊批次，当前受益权重为零。' : '已保存待分摊批次，受益范围内含已决算项目。' : '已保存。'
-    message.value = number ? confirmation + ' 编号 ' + number : confirmation
+    message.value = proxyName ? `已代 ${proxyName} 保存。 编号 #${result.id}` : number ? confirmation + ' 编号 ' + number : confirmation
     await load()
   } catch (failure) {
     dialogError.value = failure.message
@@ -1336,6 +1362,13 @@ watch([() => props.active, () => props.refresh], async ([active], previous) => {
     <form class="role-form"
       @input="actionDirty = true" @change="actionDirty = true" @submit.prevent="runAction(current.action, current.row)">
       <label v-if="['budget', 'entry'].includes(current.action)">项目<select v-model="values.project" required @change="values.expense_category = ''"><option v-for="item in projectRows.filter(x => current.action === 'budget' ? x.canBudget : x.canEnter)" :key="item.id" :value="item.id">{{ item.code }} {{ item.name }}</option></select></label>
+      <label v-if="account.superuser && current.action === 'entry'" data-tutorial="action-author">人员
+        <select v-model="values.authorId" required :disabled="!proxyPeople.length">
+          <option v-if="!proxyPeople.length" value="">正在读取可选人员…</option>
+          <option v-for="person in proxyPeople" :key="person.id" :value="person.id">{{ proxyPersonLabel(person) }}</option>
+        </select>
+        <span class="field-hint">仅系统管理员可代员工填报；选择其他人员后将以该员工名义生成投入记录，并校验其在发生日的有效主部门与日额度。</span>
+      </label>
       <label v-if="['close', 'final-draft'].includes(current.action)">项目<span>{{ current.row?.code }} {{ current.row?.name }}</span></label>
       <p v-if="current.action === 'final-draft'">预填写金额由已入账成本自动汇总，保存后可重复修改说明或预算基线。</p>
       <template v-if="current.action === 'final-draft'">
@@ -1349,10 +1382,10 @@ watch([() => props.active, () => props.refresh], async ([active], previous) => {
       <p v-if="current.action === 'confirm-entry'">根据 {{ current.row.author }} 在 {{ current.row.day }} 的有效任职确认主部门。</p>
       <p v-if="catalogLoading && ['entry', 'revise'].includes(current.action)" role="status">正在读取项目阶段、任务和费用类别…</p>
       <div v-if="['entry', 'revise'].includes(current.action) && (entryQuota || entryQuotaLoading || entryQuotaError)" class="entry-quota" aria-live="polite">
-        <p v-if="entryQuotaLoading" role="status">正在计算本人当日跨项目工时额度与有效费率…</p>
+        <p v-if="entryQuotaLoading" role="status">正在计算{{ proxyMode ? '所选人员' : '本人' }}当日跨项目工时额度与有效费率…</p>
         <p v-else-if="entryQuotaError" class="role-error" role="alert">{{ entryQuotaError }}</p>
         <template v-else-if="entryQuota">
-          <p><strong>当日已填 {{ (entryQuota.usedMinutes / 60).toFixed(2) }} 小时 / 剩余 {{ (entryQuota.remainingMinutes / 60).toFixed(2) }} 小时</strong><span class="field-hint">按人员+日期跨项目共享，每日上限 {{ (entryQuota.limitMinutes / 60).toFixed(2) }} 小时。</span></p>
+          <p><strong>{{ proxyMode && proxyPerson ? proxyPerson.name + ' ' : '' }}当日已填 {{ (entryQuota.usedMinutes / 60).toFixed(2) }} 小时 / 剩余 {{ (entryQuota.remainingMinutes / 60).toFixed(2) }} 小时</strong><span class="field-hint">按人员+日期跨项目共享，每日上限 {{ (entryQuota.limitMinutes / 60).toFixed(2) }} 小时。</span></p>
           <p v-if="entryQuota.overLimit" class="role-error" role="alert">今日历史累计已超出上限 {{ (entryQuota.overMinutes / 60).toFixed(2) }} 小时。请调整或核对已有记录；超限记录在列表中标为“当日超限”。</p>
           <p v-else-if="entryQuotaExceeded" class="role-error" role="alert">本次填 {{ entryHours.toFixed(2) }} 小时后将超出剩余额度 {{ (Math.abs(remainingAfterEntry) / 60).toFixed(2) }} 小时，请减少工时或调整日期。</p>
           <p v-else>本次填入后当日剩余 {{ ((remainingAfterEntry ?? entryQuota.remainingMinutes) / 60).toFixed(2) }} 小时。</p>
@@ -1361,7 +1394,7 @@ watch([() => props.active, () => props.refresh], async ([active], previous) => {
           <p v-if="entryQuota.entries.length" class="field-hint">当日已有：<template v-for="(item, index) in entryQuota.entries" :key="item.id">{{ index ? '；' : '' }}{{ item.projectCode }} · {{ item.task }} · {{ item.hours }} 小时</template></p>
         </template>
       </div>
-      <div v-if="['entry', 'revise'].includes(current.action) && recentOwnEntries.length" class="entry-recent" aria-label="复用本人最近记录">
+      <div v-if="['entry', 'revise'].includes(current.action) && recentOwnEntries.length && !proxyMode" class="entry-recent" aria-label="复用本人最近记录">
         <span class="field-hint">复用本人最近 5 条记录（复制日期、阶段、任务、工作内容、工时与费用，保留当前项目）：</span>
         <button v-for="row in recentOwnEntries" :key="row.id" type="button" class="button button-quiet" @click="useRecentEntry(row)">{{ row.day }} · {{ row.task }} · {{ row.description.slice(0, 18) }}</button>
       </div>
@@ -1392,7 +1425,7 @@ watch([() => props.active, () => props.refresh], async ([active], previous) => {
       </fieldset>
       <p v-if="dialogError" class="role-error" role="alert">{{ dialogError }}</p>
       <div class="dialog-actions"><button class="button" type="button" :disabled="saving" @click="closeAction">取消</button>
-        <button class="button primary" type="submit" data-tutorial="action-submit" :disabled="saving || (current.action === 'final-draft' && (!current.canSaveDraft || !values.budget)) || (['entry', 'revise'].includes(current.action) && (catalogLoading || !entryCatalog || entryQuotaExceeded || entryQuotaLoading))">{{ saving ? '处理中…' : ['freeze', 'close', 'post', 'allocate', 'confirm-entry'].includes(current.action) ? '确认执行' : '保存' }}</button></div>
+        <button class="button primary" type="submit" data-tutorial="action-submit" :disabled="saving || (current.action === 'final-draft' && (!current.canSaveDraft || !values.budget)) || (current.action === 'entry' && account.superuser && !values.authorId) || (['entry', 'revise'].includes(current.action) && (catalogLoading || !entryCatalog || entryQuotaExceeded || entryQuotaLoading))">{{ saving ? '处理中…' : ['freeze', 'close', 'post', 'allocate', 'confirm-entry'].includes(current.action) ? '确认执行' : '保存' }}</button></div>
     </form></template>
   </dialog>
 

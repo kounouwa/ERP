@@ -8,11 +8,13 @@ from django.test import Client, TestCase
 from django.utils import timezone
 
 from .models import (
-    AllocationRule, Budget, BudgetLine, Company, Cost, Department, DepartmentAuthorization, EmployeeAppointment, Entry,
+    ActionLog, AllocationRule, Budget, BudgetLine, Company, Cost, Department, DepartmentAuthorization,
+    EmployeeAppointment, Entry,
     ExpenseCategory, FinalAccount, FinancialVersion, Project, ProjectAssignment, ProjectMonthlyPlan, ProjectStage,
     ProjectTask, Role, StaffProfile, StaffRate, SystemParameter,
 )
 from .remediation import archive_test_project, seed_master_data, suspicious_test_projects
+from .services import ADMIN_ROLE
 
 
 class DefectRemediationTest(TestCase):
@@ -55,6 +57,22 @@ class DefectRemediationTest(TestCase):
             owner_department=self.department, ownership_confirmed=True, lead=self.lead,
             starts_on=extra.pop("starts_on", self.today - timedelta(days=180)),
             ends_on=extra.pop("ends_on", self.today + timedelta(days=180)), **extra)
+
+    def make_admin(self, username, superuser=True):
+        account = get_user_model().objects.create_user(username, password="RepairPass-2026!")
+        StaffProfile.objects.create(
+            user=account, role=ADMIN_ROLE, company=self.company, home_department=self.department,
+            department=self.department.name, can_view_rates=True, can_view_person_amounts=True)
+        EmployeeAppointment.objects.create(
+            user=account, company=self.company, department=self.department,
+            starts_on=self.today - timedelta(days=180), is_primary=True)
+        if superuser:
+            account.is_superuser = True
+            account.is_staff = True
+            account.save(update_fields=("is_superuser", "is_staff"))
+        client = Client()
+        client.force_login(account)
+        return account, client
 
     def action(self, role, action, expected=200, project=None, **data):
         response = self.clients[role].post(
@@ -187,6 +205,59 @@ class DefectRemediationTest(TestCase):
         self.assertEqual(member_home["recentEntries"][0]["status"], "returned")
         self.assertEqual(member_home["recentEntries"][0]["statusLabel"], "被退回")
         self.assertEqual(member_home["recentEntries"][0]["returnNote"], "请补充工作内容")
+
+    def test_proxy_entry_is_superuser_only_and_uses_target_scope(self):
+        admin_account, admin_client = self.make_admin("r-superuser", True)
+        _, regular_admin_client = self.make_admin("r-admin-plain", False)
+        catalog = admin_client.get(f"/api/erp/catalog/{self.project.pk}/").json()
+        self.assertEqual(catalog["me"]["id"], admin_account.pk)
+        self.assertTrue(any(person["id"] == self.member.pk for person in catalog["people"]))
+        self.assertTrue(any(person["id"] == admin_account.pk for person in catalog["people"]))
+        member_catalog = self.clients[Role.MEMBER].get(f"/api/erp/catalog/{self.project.pk}/").json()
+        self.assertNotIn("people", member_catalog)
+        self.assertNotIn("me", member_catalog)
+        forbidden = regular_admin_client.post("/api/erp/actions/entry/", {
+            "project": self.project.pk, "author": self.member.pk, "day": self.today.isoformat(),
+            "stage": "开发", "task": "编码", "description": "代填越权测试", "minutes": 30,
+            "expense": "0", "expense_category": "",
+        }, content_type="application/json")
+        self.assertEqual(forbidden.status_code, 403, forbidden.content)
+        self.assertFalse(Entry.objects.exists())
+        created = admin_client.post("/api/erp/actions/entry/", {
+            "project": self.project.pk, "author": self.member.pk, "day": self.today.isoformat(),
+            "stage": "开发", "task": "编码", "description": "代填测试", "minutes": 30,
+            "expense": "0", "expense_category": "",
+        }, content_type="application/json")
+        self.assertEqual(created.status_code, 200, created.content)
+        entry = Entry.objects.get(pk=created.json()["id"])
+        self.assertEqual(entry.author_id, self.member.pk)
+        log = ActionLog.objects.filter(target=f"entry:{entry.pk}").latest("pk")
+        self.assertEqual(log.actor_id, admin_account.pk)
+        self.assertEqual(log.details.get("onBehalfOf"), self.member.pk)
+        quota = admin_client.get(
+            f"/api/erp/entry-quota/?day={self.today.isoformat()}&project={self.project.pk}&author={self.member.pk}").json()
+        self.assertEqual(quota["authorId"], self.member.pk)
+        self.assertEqual(quota["usedMinutes"], 30)
+        member_board = self.clients[Role.MEMBER].get("/api/erp/workbench/").json()
+        self.assertEqual(member_board["daily"]["usedMinutes"], 30)
+        self.assertEqual(member_board["home"]["recentEntries"][0]["id"], entry.pk)
+
+    def test_proxy_entry_checks_target_daily_limit_and_active_status(self):
+        _, admin_client = self.make_admin("r-superuser-limit", True)
+        self.entry(project=self.project, minutes=1440)
+        def post_proxy(description):
+            return admin_client.post("/api/erp/actions/entry/", {
+                "project": self.project.pk, "author": self.member.pk, "day": self.today.isoformat(),
+                "stage": "开发", "task": "编码", "description": description, "minutes": 1,
+                "expense": "0", "expense_category": "",
+            }, content_type="application/json")
+        exceeded = post_proxy("超额代填")
+        self.assertEqual(exceeded.status_code, 422, exceeded.content)
+        self.assertEqual(Entry.objects.count(), 1)
+        self.member.is_active = False
+        self.member.save(update_fields=["is_active"])
+        inactive = post_proxy("停用人员代填")
+        self.assertEqual(inactive.status_code, 422, inactive.content)
 
     def test_daily_limit_is_configurable_and_review_and_post_are_blocked(self):
         SystemParameter.objects.create(key="entry_daily_minutes_limit", label="日上限", value=600)

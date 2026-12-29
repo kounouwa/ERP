@@ -227,7 +227,7 @@ def entry_quota(request, profile):
     if raw_author and (not raw_author.isascii() or not raw_author.isdigit()):
         return error("人员筛选无效。", 422)
     author_id = int(raw_author) if raw_author else user.pk
-    if author_id != user.pk and not admin:
+    if author_id != user.pk and not (admin or user.is_superuser):
         return error("只能查看本人的当日工时额度。", 403)
     author = get_user_model().objects.filter(pk=author_id, is_active=True).first()
     if author is None:
@@ -614,7 +614,24 @@ def catalog(request, profile, project_id):
         project = Project.objects.get(pk=project_id)
     if project is None:
         return error("没有该项目资料的查看权限。", 403)
-    return JsonResponse(project_catalog(project))
+    payload = project_catalog(project)
+    if request.user.is_superuser:
+        staff = StaffProfile.objects.filter(active=True, user__is_active=True).select_related(
+            "user", "home_department").order_by("user__first_name", "user__username")
+        people = [{
+            "id": item.user_id, "name": item.user.first_name or item.user.get_username(),
+            "username": item.user.get_username(), "employeeCode": item.employee_code,
+            "department": item.home_department.name if item.home_department_id else "", "role": item.role,
+        } for item in staff]
+        if not any(person["id"] == request.user.pk for person in people):
+            people.insert(0, {
+                "id": request.user.pk, "name": request.user.first_name or request.user.get_username(),
+                "username": request.user.get_username(), "employeeCode": "",
+                "department": "当前账号", "role": profile.role,
+            })
+        payload["people"] = people
+        payload["me"] = {"id": request.user.pk, "username": request.user.get_username()}
+    return JsonResponse(payload)
 
 
 @business_view("GET")
@@ -1351,6 +1368,7 @@ def change_record(user, profile, action, data):
         return error("已归档项目不能新增预算和投入。", 409)
 
     item = None
+    proxy_entry = False
     if action in ("edit-budget", "revise-budget", "freeze", "return-budget", "revise", "review", "coordinate", "confirm-entry", "post"):
         pk = data.get("id")
         if type(pk) is not int or pk <= 0:
@@ -1437,7 +1455,20 @@ def change_record(user, profile, action, data):
                      Review.RETURNED not in (item.project_review, item.resource_review)):
             return error("只能修改本人被退回且未入账的记录。", 403)
         author = item.author if item else user
-        if not admin and not project_roles(author, project, values["day"]) & {
+        raw_author = data.get("author") if action == "entry" and item is None else None
+        if raw_author is not None:
+            if type(raw_author) is not int or raw_author <= 0:
+                return error("所选人员无效。", 422)
+            if raw_author != user.pk:
+                if not user.is_superuser:
+                    return error("只有系统管理员可以代员工填报投入。", 403)
+                candidate = get_user_model().objects.filter(pk=raw_author, is_active=True).first()
+                candidate_profile = getattr(candidate, "erp_profile", None)
+                if candidate is None or candidate_profile is None or not candidate_profile.active:
+                    return error("所选人员不存在或已停用。", 422)
+                author = candidate
+                proxy_entry = True
+        if not (admin or proxy_entry) and not project_roles(author, project, values["day"]) & {
             ProjectAssignment.MEMBER, ProjectAssignment.LEAD,
         }:
             return error("只有发生日有效的项目负责人或已分派成员可填报。", 403)
@@ -1456,7 +1487,7 @@ def change_record(user, profile, action, data):
         values.update(department_at_occurrence=department, department_snapshot=department.name,
                       ownership_confirmed=True)
         if item is None:
-            item = Entry.objects.create(project=project, author=user, **values)
+            item = Entry.objects.create(project=project, author=author, **values)
         else:
             values.update(project_review=Review.PENDING, resource_review=Review.PENDING, imported_hours=None)
             for key, value in values.items():
@@ -1570,6 +1601,8 @@ def change_record(user, profile, action, data):
     details = values if action in ("review", "coordinate", "return-budget") else (
         {"rate_id": rate.pk} if action == "post" and rate else {}
     )
+    if proxy_entry:
+        details = {**details, "onBehalfOf": author.pk, "onBehalfOfName": author.first_name or author.get_username()}
     entry_actions = ("review", "revise", "post", "coordinate", "confirm-entry")
     target = f"entry:{item.pk}" if action in entry_actions else f"{action}:{item.pk}"
     event(user, action, target, details)
