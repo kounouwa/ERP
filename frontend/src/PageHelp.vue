@@ -24,6 +24,9 @@ let parentDialog
 let highlighted
 let timer
 let returnAnchor
+let retryTimer
+let generation = 0
+let waiting = false
 
 function clearHighlight() {
   clearTimeout(timer)
@@ -31,11 +34,70 @@ function clearHighlight() {
   highlighted = null
 }
 
+function stopPolling() {
+  clearTimeout(retryTimer)
+  retryTimer = undefined
+}
+
 function root() {
   return trigger.value?.closest('dialog, .workspace-view, main')
 }
 
+function pageLoading() {
+  const scope = root()
+  if (!scope) return false
+  if ([...scope.querySelectorAll('[aria-busy="true"]')].some(element => element.checkVisibility())) return true
+  return [...scope.querySelectorAll('[role="status"]')].some(element => element.checkVisibility() &&
+    /正在(读取|加载|计算|保存|刷新|更新|检查)/.test(element.textContent || ''))
+}
+
+function nextFrame() {
+  return new Promise(resolve => requestAnimationFrame(() => resolve()))
+}
+
+async function waitForAnchor(selector, token) {
+  if (!selector) return undefined
+  let anchor = findAnchor(root(), selector)
+  if (anchor) return anchor
+  // Controls can be absent only because page data is still on its way; give the page
+  // time to finish loading before replacing the step with the explanatory demo card.
+  if (!pageLoading()) {
+    await nextFrame()
+    if (token !== generation) return undefined
+    anchor = findAnchor(root(), selector)
+    if (anchor || !pageLoading()) return anchor
+  }
+  const deadline = performance.now() + 6000
+  while (pageLoading() && performance.now() < deadline) {
+    await new Promise(resolve => setTimeout(resolve, 120))
+    if (token !== generation) return undefined
+    anchor = findAnchor(root(), selector)
+    if (anchor) return anchor
+  }
+  await nextFrame()
+  return token === generation ? findAnchor(root(), selector) : undefined
+}
+
+function watchAnchor(token, position, selector) {
+  // The wait above is bounded. Keep watching for a short while afterwards so a
+  // slow response still moves the spotlight from the demo card to the real control.
+  const deadline = performance.now() + 10000
+  const check = () => {
+    if (token !== generation || waiting || !tour || !props.active) return
+    const anchor = findAnchor(root(), selector)
+    if (anchor) {
+      void showStep(position, anchor)
+      return
+    }
+    if (performance.now() < deadline) retryTimer = setTimeout(check, 200)
+  }
+  retryTimer = setTimeout(check, 200)
+}
+
 function stop(restore = true) {
+  generation++
+  waiting = false
+  stopPolling()
   const current = tour
   tour = undefined
   current?.destroy()
@@ -49,19 +111,36 @@ function stop(restore = true) {
 
 function parentClosed() { stop(false) }
 
-function showStep(position) {
+async function showStep(position, anchorOverride) {
+  stopPolling()
+  const token = ++generation
+  waiting = true
   const current = tour
   tour = undefined
   current?.destroy()
   card?.remove()
   card = undefined
+  if (position < 0 || position >= props.steps.length) {
+    waiting = false
+    stop(false)
+    return
+  }
   index.value = position
-  const anchor = findAnchor(root(), props.anchors[position])
+  const selector = props.anchors[position]
+  const anchor = anchorOverride || await waitForAnchor(selector, token)
+  if (token !== generation) return
+  if (position >= props.steps.length) {
+    waiting = false
+    stop(false)
+    return
+  }
+  waiting = false
   if (!anchor) card = demoCard(trigger.value.parentElement, props.title)
   tour = renderSpotlight({ target: anchor || card, title: props.title, description: props.steps[position],
     note: anchor ? undefined : '当前权限、筛选或记录状态下没有该步骤的操作控件。此处可以阅读流程，符合条件后请回业务页面操作。',
     index: position, total: props.steps.length, move: showStep, finish: () => stop(),
-    dismissed: () => { if (tour) stop() }, missing: () => { if (tour) showStep(position) } })
+    dismissed: () => { if (tour) stop() }, missing: () => { if (tour) void showStep(position) } })
+  if (!anchor && selector) watchAnchor(token, position, selector)
 }
 
 function begin() {
@@ -70,7 +149,7 @@ function begin() {
   parentDialog = trigger.value.closest('dialog[open]')
   parentDialog?.addEventListener('close', parentClosed)
   dialog.value.close()
-  showStep(position)
+  void showStep(position)
 }
 
 function locate() {
@@ -107,16 +186,25 @@ function select(i) {
   stepList.value?.children[i]?.scrollIntoView({ block: 'nearest' })
 }
 
-watch(() => props.title, () => { if (tour) stop(false); select(0) })
+watch(() => props.title, () => { if (tour || waiting) stop(false); select(0) })
 watch(index, () => { locationStatus.value = '' })
 watch(() => props.active, active => {
   if (!active) {
     dialog.value?.close()
-    if (tour) stop(false)
+    if (tour || waiting) stop(false)
     clearHighlight()
   }
 })
-onBeforeUnmount(() => { if (tour) stop(false); clearHighlight() })
+watch(() => `${props.steps.length}:${props.anchors.length}`, () => {
+  // Some tutorials change length when their data arrives (for example the monthly
+  // overview switches from the role guide to a single selected-project step).
+  const length = props.steps.length
+  if (index.value >= length) index.value = Math.max(0, length - 1)
+  if (!(tour || waiting)) return
+  if (!length) stop(false)
+  else void showStep(index.value)
+})
+onBeforeUnmount(() => { if (tour || waiting) stop(false); clearHighlight() })
 </script>
 
 <template>
