@@ -155,7 +155,9 @@ async function act(action) {
   success.value = ''
   try {
     const path = 'monthly/projects/' + project.value + '/'
-    if (action === 'save-budget' || action === 'submit-budget') {
+    if (action === 'generate-baseline') {
+      await api(path + action + '/', {})
+    } else if (action === 'save-budget' || action === 'submit-budget') {
       const token = data.value.budgetToken
       await api(path + action + '/', action === 'save-budget' ? { token, lines: rows.value, note: budgetNote.value } : { token })
     } else if (action === 'freeze' || action === 'return-budget') {
@@ -167,7 +169,7 @@ async function act(action) {
         token: isAlert ? alert.value.basis : final.value.token,
         ...(isAlert ? { feedback: alert.value.feedback?.id } : { review: final.value.review.current?.id ?? null }) })
     }
-    success.value = { 'save-budget': '草稿已保存。', 'submit-budget': '已提交财务审核。', freeze: '月度预算已冻结。',
+    success.value = { 'generate-baseline': '已按项目执行月份生成并保存冻结预算的月度明细。', 'save-budget': '草稿已保存。', 'submit-budget': '已提交财务审核。', freeze: '月度预算已冻结。',
       'return-budget': '已退回项目负责人。', 'submit-final': '差额原因已交财务审核。', 'confirm-final': '月度决算已确认。',
       'return-final': '已退回月度决算。', feedback: '反馈已记录。', 'confirm-alert': '沟通确认已记录。' }[action]
     baseline.value = formKey()
@@ -235,7 +237,8 @@ function variance(key) {
         </div>
         <p>预算单位为元。合同金额和计划成本来自项目档案，供编制参照。月度金额由负责人按项目依据填写，台账金额不分摊到各月。系统未登记预算金额的含税口径，请按合同和财务要求核对。</p>
         <p v-if="data.returned" class="notice">退回原因　{{ data.returned.returnedReason }}</p>
-        <p v-if="data.frozen">冻结基线 B-{{ data.frozen.id }}{{ data.frozen.lines.length ? ' · 已保留用于月度决算' : ' · 历史总额版本，暂无月度明细' }}</p>
+        <p v-if="data.frozen">冻结基线 B-{{ data.frozen.id }}{{ data.frozen.lines.length ? ' · 已保留用于月度决算' : ' · 年度总额版本，暂无固化月度明细' }}</p>
+        <p v-if="data.frozen && !data.frozen.lines.length" class="notice">系统已按项目执行月份把年度冻结总额等比拆分，月度对照可直接读取，不再被 blocked。可一键固化为后续可修订的月度明细。<button v-if="data.canGenerateBaseline" type="button" class="button" :disabled="busy" @click="act('generate-baseline')">一键生成月度明细</button></p>
         <div class="annual-budget-toolbar">
           <button class="button" type="button" :disabled="busy || budgetMonth === '1900-01'" @click="moveMonth(-1)">上个月</button>
           <label>查看或编辑月份<input type="month" aria-label="预算月份" data-guide="monthly-month" :value="budgetMonth" min="1900-01" max="9998-12" :disabled="busy" @change="changeBudgetMonth"></label>

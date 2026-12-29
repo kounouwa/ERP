@@ -76,11 +76,11 @@ async function savePlans() {
   error.value = ''
   result.value = ''
   try {
-    await api('projects/' + projectId.value + '/planning/monthly-plans/', { items: plans.value.map(row => ({
+    const saved = await api('projects/' + projectId.value + '/planning/monthly-plans/', { items: plans.value.map(row => ({
       month: row.month, laborCost: row.labor_cost, directCost: row.direct_cost, allocatedCost: row.allocated_cost,
     })) })
     await load()
-    if (!error.value) result.value = '月计划已保存。'
+    if (!error.value) result.value = '月计划已保存。' + (saved.warnings?.length ? ' 金额提示：' + saved.warnings.join('；') + '。该提示不阻断保存。' : '')
   } catch (exception) { error.value = exception.message }
   finally { saving.value = false }
 }
@@ -101,7 +101,7 @@ async function savePlans() {
         <div class="planning-table-scroll" tabindex="0" role="region" aria-label="里程碑表格"><table><thead><tr><th>名称</th><th>日期</th><th>金额（元）</th><th>权重（%）</th><th>进度（%）</th><th>凭据</th><th>操作</th></tr></thead><tbody><tr v-for="(row, index) in milestones" :key="row.id || 'new-' + index"><td><input v-model="row.name" :aria-label="'里程碑名称 ' + (index + 1)" maxlength="120" :disabled="!detail.canEdit"></td><td><input v-model="row.due_on" :aria-label="'里程碑日期 ' + (index + 1)" type="date" :min="detail.project.start" :max="detail.project.end" :disabled="!detail.canEdit"></td><td><input v-model="row.amount" :aria-label="'里程碑金额（元） ' + (index + 1)" type="number" min="0.01" step="0.01" :disabled="!detail.canEdit"></td><td><input v-model="row.weight" :aria-label="'里程碑权重（%） ' + (index + 1)" type="number" min="0" max="100" step="0.0001" :disabled="!detail.canEdit"></td><td><input v-model="row.progress" :aria-label="'里程碑进度（%） ' + (index + 1)" type="number" min="0" max="100" step="0.01" :disabled="!detail.canEdit"></td><td><input v-model="row.evidence" :aria-label="'里程碑凭据 ' + (index + 1)" maxlength="255" :disabled="!detail.canEdit"></td><td><button v-if="detail.canEdit" class="button button-quiet" @click="milestones.splice(index, 1)">移除</button></td></tr><tr v-if="!milestones.length"><td colspan="7">暂无里程碑</td></tr></tbody></table></div>
       </section>
       <section class="planning-section"><div class="section-heading"><h3>未来月成本计划</h3><div><button v-if="detail.canEdit" class="button" data-tutorial="planning-month" @click="addPlan">新增月份</button><button v-if="detail.canEdit" class="button primary" :disabled="saving" @click="savePlans">保存月计划</button></div></div>
-        <p class="field-hint">每月一行，选择项目周期内的月份。各项为非负金额，最多两位小数，每月合计须为 10,000–50,000 元。</p>
+        <p class="field-hint">每月一行，选择项目周期内的月份。各项为非负金额，最多两位小数，合计可为任意非负金额；系统默认对低于 10,000 元或高于 50,000 元的月份仅给出软提醒，管理员可在「系统管理」调整提示区间。月计划将作为 EAC 滚动预测的后续月基准。</p>
         <div class="planning-table-scroll" tabindex="0" role="region" aria-label="月成本计划表格"><table><thead><tr><th>月份</th><th>人工（元）</th><th>直接费用（元）</th><th>分摊（元）</th><th>合计（元）</th><th>操作</th></tr></thead><tbody><tr v-for="(row, index) in plans" :key="row.id || 'new-' + index"><td><input data-tutorial="planning-month-input" :value="row.month.slice(0, 7)" :aria-label="'计划月份 ' + (index + 1)" type="month" :min="detail.project.start?.slice(0, 7)" :max="detail.project.end?.slice(0, 7)" :disabled="!detail.canEdit" @input="row.month = $event.target.value ? $event.target.value + '-01' : ''"></td><td><input v-model="row.labor_cost" :aria-label="'人工（元） ' + (index + 1)" type="number" min="0" step="0.01" :disabled="!detail.canEdit"></td><td><input v-model="row.direct_cost" :aria-label="'直接费用（元） ' + (index + 1)" type="number" min="0" step="0.01" :disabled="!detail.canEdit"></td><td><input v-model="row.allocated_cost" :aria-label="'分摊（元） ' + (index + 1)" type="number" min="0" step="0.01" :disabled="!detail.canEdit"></td><td>{{ (Number(row.labor_cost || 0) + Number(row.direct_cost || 0) + Number(row.allocated_cost || 0)).toFixed(2) }}</td><td><button v-if="detail.canEdit" class="button button-quiet" @click="plans.splice(index, 1)">移除</button></td></tr><tr v-if="!plans.length"><td colspan="6">暂无未入账月份计划</td></tr></tbody></table></div>
       </section>
       <p v-if="!detail.canEdit" class="quiet">该项目已经最终决算，计划记录为只读。</p>

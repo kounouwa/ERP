@@ -218,9 +218,12 @@ class FinanceWorkspaceTest(TestCase):
             payload = report_response.json()
             exported = self.clients[Role.FINANCE].get(f"/api/erp/reports/{kind}/csv/")
             rows = list(csv.DictReader(io.StringIO(exported.content.decode("utf-8-sig"))))
-            self.assertEqual(len(rows), len(payload["rows"]), kind)
+            details = [row for row in rows if row.get("记录类型") == "明细"]
+            totals = [row for row in rows if row.get("记录类型") == "合计"]
+            self.assertEqual(len(details), len(payload["rows"]), kind)
+            self.assertEqual(len(totals), sum(1 for group in payload["totalGroups"] if group["values"]), kind)
             for field, total in payload["totals"].items():
-                self.assertEqual(sum(Decimal(row[field]) for row in rows if row.get(field)), Decimal(total), kind)
+                self.assertEqual(sum(Decimal(row[field]) for row in details if row.get(field)), Decimal(total), kind)
         self.assertTrue(ActionLog.objects.filter(action="export", target="report:project", details__status=200).exists())
         self.assertEqual(self.clients[Role.MANAGEMENT].get("/api/erp/reports/company/").status_code, 200)
 
@@ -536,4 +539,3 @@ class AllocationRulesTest(TestCase):
         self.assertEqual(allocation.status, "posted")
         self.assertEqual(Cost.objects.filter(allocation=allocation).aggregate(
             total=__import__("django.db.models", fromlist=["Sum"]).Sum("amount"))["total"], Decimal("10.01"))
-

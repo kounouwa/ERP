@@ -490,6 +490,29 @@ dd { margin: 0; overflow-wrap: anywhere; }
 .forecast-add { margin-bottom: 10px; }
 .forecast-form-fields > button[type="submit"] { display: block; }
 .forecast-basis { display: block; color: var(--muted); margin-top: 3px; }
+.forecast-baseline, .forecast-batch, .forecast-comparison, .forecast-review { margin: 12px 0; padding: 12px; border: 1px solid var(--line); border-radius: 6px; min-width: 0; }
+.forecast-baseline h4, .forecast-batch h4, .forecast-comparison h4 { margin: 0 0 8px; }
+.forecast-batch-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: 10px; }
+.forecast-batch-fields label { display: grid; gap: 4px; }
+.forecast-batch-people { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 10px 0; padding: 8px 10px; border: 1px dashed var(--line); border-radius: 5px; }
+.forecast-batch-people legend { color: var(--muted); font-size: 12px; padding-inline: 4px; }
+.forecast-batch-people label { display: flex; align-items: center; gap: 5px; }
+.forecast-batch input[type="checkbox"], .forecast-estimate input[type="checkbox"] { width: auto; min-width: 0; }
+.forecast-estimate .forecast-no-remaining { display: flex; align-items: center; gap: 6px; grid-column: 1 / -1; }
+.forecast-review label { display: grid; gap: 4px; }
+.forecast-review textarea { width: 100%; resize: vertical; }
+.forecast-comparison { border-top: 2px solid var(--blue); }
+.forecast-comparison .section-heading { align-items: flex-start; }
+.variance-reason { display: flex; flex-wrap: wrap; gap: 5px; min-width: 190px; align-items: center; }
+.variance-reason input { flex: 1 1 150px; min-width: 130px; }
+.variance-reason small { flex-basis: 100%; color: var(--muted); }
+.entry-quota { margin: 8px 0; padding: 10px 12px; border: 1px solid #b9d7ef; border-radius: 6px; background: #f2f8fd; min-width: 0; }
+.entry-quota p { margin: 4px 0; overflow-wrap: anywhere; }
+.entry-recent { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.entry-recent > span { flex-basis: 100%; }
+.entry-expense { padding: 8px 10px; border: 1px dashed var(--line); border-radius: 6px; }
+.entry-expense > summary { cursor: pointer; color: var(--muted); }
+.entry-expense-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr)); gap: 10px; margin-top: 8px; }
 .dashboard-live-panel .pending-list { margin-top: 12px; }
 .dashboard-live-panel > p { font-size: 22px; font-weight: 650; }
 

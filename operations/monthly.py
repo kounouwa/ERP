@@ -2,6 +2,7 @@ from calendar import monthrange
 from collections import defaultdict
 from datetime import date
 from decimal import Decimal, InvalidOperation
+from types import SimpleNamespace
 
 from django.db.models import Prefetch, Q
 from django.utils import timezone
@@ -20,6 +21,8 @@ MARGIN_RULE = 'monthly_margin_warning_percent'
 ZERO = Decimal('0.00')
 CENT = Decimal('0.01')
 MONEY_LIMIT = Decimal('1000000000000')
+PLAN_MIN_RULE = 'monthly_plan_min_total'
+PLAN_MAX_RULE = 'monthly_plan_max_total'
 
 
 def month_value(value):
@@ -49,14 +52,84 @@ def month_suggestions(project, preferred):
                            min(end.year * 12 + end.month, start.year * 12 + start.month - 1 + 120))]
 
 
+def annual_budget_months(project, budget):
+    """Deterministically spread an annual frozen total over the project period."""
+    if project.starts_on:
+        start = project.starts_on.replace(day=1)
+    elif budget.frozen_at:
+        start = timezone.localtime(budget.frozen_at).date().replace(month=1, day=1)
+    elif budget.created_at:
+        start = timezone.localtime(budget.created_at).date().replace(month=1, day=1)
+    else:
+        start = timezone.localdate().replace(month=1, day=1)
+    if project.ends_on:
+        end = project.ends_on.replace(day=1)
+    else:
+        end = date(start.year + (start.month - 1 + 11) // 12, (start.month - 1 + 11) % 12 + 1, 1)
+    if end < start:
+        end = start
+    months = []
+    year, month = start.year, start.month
+    while (year, month) <= (end.year, end.month) and len(months) < 120:
+        months.append(date(year, month, 1))
+        month += 1
+        if month == 13:
+            year, month = year + 1, 1
+    return months
+
+
+def annual_baseline_line(project, budget, month):
+    months = annual_budget_months(project, budget)
+    if month not in months or budget.amount <= 0:
+        return None
+    cents = int(budget.amount * 100)
+    base, remainder = divmod(cents, len(months))
+    index = months.index(month)
+    share = base + (1 if index >= len(months) - remainder else 0)
+    return SimpleNamespace(
+        software_revenue=ZERO, hardware_revenue=ZERO, labor_cost=ZERO, procurement_cost=ZERO,
+        other_cost=Decimal(share) / 100,
+        note='年度冻结预算按项目执行月份自动拆分，尚未单独分摊成本类别',
+        month=month,
+    )
+
+
+def persist_annual_baseline(project, user):
+    budget = project.budgets.filter(frozen=True).order_by('-pk').first()
+    if budget is None:
+        raise ValueError('请先冻结年度预算，再生成月度明细。')
+    if budget.lines.exists():
+        raise ValueError('该冻结预算已有月度明细，无需重复生成。')
+    months = annual_budget_months(project, budget)
+    rows = [annual_baseline_line(project, budget, month) for month in months]
+    rows = [row for row in rows if row is not None]
+    if not rows:
+        raise ValueError('该年度预算没有可生成的月度明细，请核对冻结金额和项目周期。')
+    BudgetLine.objects.bulk_create([
+        BudgetLine(budget=budget, month=row.month, software_revenue=row.software_revenue,
+                   hardware_revenue=row.hardware_revenue, labor_cost=row.labor_cost,
+                   procurement_cost=row.procurement_cost, other_cost=row.other_cost,
+                   note=row.note, updated_by=user)
+        for row in rows
+    ])
+    return budget, rows
+
+
 def month_baseline(project, month):
     # Later versions that carry this month's amounts forward preserve its review basis.
-    lines = project.budgets.filter(frozen=True).order_by('-pk')
-    lines = lines.prefetch_related(Prefetch('lines', queryset=BudgetLine.objects.filter(month=month),
-                                             to_attr='period_lines'))
+    budgets = list(project.budgets.filter(frozen=True).order_by('-pk').prefetch_related(
+        Prefetch('lines', queryset=BudgetLine.objects.all().order_by('month'), to_attr='all_lines')))
+    if not budgets:
+        return None, None
+    latest = budgets[0]
+    if not latest.all_lines:
+        # Historical annual-only frozen versions still provide a usable, exact
+        # proportional monthly comparison before the one-click baseline is saved.
+        line = annual_baseline_line(project, latest, month)
+        return (latest, budget_figures(line)) if line is not None else (None, None)
     active, chosen = None, None
-    for budget in lines:
-        candidate = budget.period_lines[0] if budget.period_lines else None
+    for budget in budgets:
+        candidate = next((line for line in budget.all_lines if line.month == month), None)
         if candidate is None:
             break
         if active and any(getattr(candidate, key) != getattr(active, key) for key in AMOUNTS):
@@ -105,8 +178,9 @@ def prepare_lines(project, rows):
 
 def project_scope(user, profile):
     if profile.role == Role.LEAD:
-        return assigned_projects(user, profile, (ProjectAssignment.LEAD,)).filter(company__isnull=False)
-    return financial_projects(user, profile)
+        return assigned_projects(user, profile, (ProjectAssignment.LEAD,)).filter(
+            company__isnull=False, archived=False)
+    return financial_projects(user, profile).filter(archived=False)
 
 
 def project_ready(project):
@@ -223,6 +297,15 @@ def margin_rule(lock=False):
         rules = rules.select_for_update()
     item = rules.first()
     return item if item and type(item.value) is int and 0 <= item.value <= 100 else None
+
+
+def monthly_plan_limits():
+    values = dict(SystemParameter.objects.filter(key__in=(PLAN_MIN_RULE, PLAN_MAX_RULE))
+                  .values_list('key', 'value'))
+    def valid(key, fallback):
+        value = values.get(key)
+        return value if type(value) in (int, float) and 0 <= value < 10**12 else fallback
+    return valid(PLAN_MIN_RULE, 10000), valid(PLAN_MAX_RULE, 50000)
 
 
 def alert_for(project, month, frozen, plan, rule):

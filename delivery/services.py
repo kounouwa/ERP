@@ -86,7 +86,7 @@ def get_profile(user):
 
 def accessible_projects(user, profile=None):
     profile = profile if profile is not None else get_profile(user)
-    return projects_for(user, profile).distinct().order_by("code", "pk")
+    return projects_for(user, profile).filter(archived=False).distinct().order_by("code", "pk")
 
 
 def project_ref(project):

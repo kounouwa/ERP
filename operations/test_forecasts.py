@@ -225,11 +225,32 @@ class CompletionForecastTest(TestCase):
         self.assertIsNone(detail["actualSources"])
         self.assertEqual(detail["estimates"], [])
         self.capture(self.first, JAN)
-        for role in (Role.MEMBER, Role.LEAD, Role.RESOURCE, Role.MANAGEMENT):
+        for role in (Role.MEMBER, Role.RESOURCE, Role.MANAGEMENT):
             self.client.force_login(self.people[role])
             self.summary(expected=403)
             self.history(self.first, expected=403)
             self.capture(self.first, JAN, expected=403)
+        # Project leads can view their own projects, save draft forecasts, and see
+        # them back in history; finance remains the reviewing/locking role.
+        self.client.force_login(self.people[Role.LEAD])
+        self.assertGreaterEqual(self.summary()["projectCount"], 2)
+        lead_history = self.history(self.second)
+        self.assertTrue(lead_history["canCapture"])
+        self.assertFalse(lead_history["canReview"])
+        draft = self.capture(self.second, JAN)
+        self.assertEqual(draft["reviewStatus"], "draft")
+        self.assertFalse(any(row["project"] == self.second.pk for row in self.summary()["rows"]))
+        self.assertEqual(self.history(self.second, draft["version"])["reviewStatus"], "draft")
+        self.client.force_login(self.finance)
+        draft_history = self.history(self.second)
+        self.assertTrue(next(row for row in draft_history["versions"]
+                             if row["version"] == draft["version"])["canReview"])
+        response = self.client.post(
+            f"/api/erp/forecasts/projects/{self.second.pk}/{draft['version']}/review/",
+            {"decision": "approved", "note": "财务复核通过"}, content_type="application/json")
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertEqual(response.json()["reviewStatus"], "approved")
+        self.assertTrue(any(row["project"] == self.second.pk for row in self.summary()["rows"]))
         self.client.logout()
         self.summary(expected=401)
 

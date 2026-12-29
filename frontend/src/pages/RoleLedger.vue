@@ -35,6 +35,9 @@ const systemFilters = ref({ action: '', target: '' })
 const logPage = ref('')
 const warningPercent = ref(100)
 const marginPercent = ref('')
+const dailyMinutesLimit = ref(1440)
+const monthlyPlanMin = ref(10000)
+const monthlyPlanMax = ref(50000)
 const reportData = ref(null)
 const error = ref('')
 const message = ref('')
@@ -59,6 +62,9 @@ const values = ref({})
 const dialogError = ref('')
 const entryCatalog = ref(null)
 const catalogLoading = ref(false)
+const entryQuota = ref(null)
+const entryQuotaLoading = ref(false)
+const entryQuotaError = ref('')
 const projectDialog = ref(null)
 const projectDetail = ref(null)
 const reportKind = computed(() => props.route.report)
@@ -177,7 +183,7 @@ const actionHelp = {
   day: '必填，实际发生日期，不能晚于今天。',
   stage: '必填，来自当前项目可用的阶段。',
   task: '有配置时从列表选择；没有配置任务时可填实际任务名，最多 120 字。',
-  minutes: '0–1440 分钟。工时或费用至少一项大于 0。',
+  hours: '按小时填写，可填 0.5、1.25 等最多两位小数；后台按分钟保存。工时或费用至少一项大于 0，且同一人员同一天跨项目合计不得超过系统日上限。',
   expense: '填实际发生的人民币金额，非负，最多两位小数。未发生可填 0。',
   expense_category: '费用大于 0 且公司有启用类别时必选；未配置类别时系统记作「未分类」。',
   department_id: '选择产生间接费用的成本池部门。',
@@ -226,7 +232,7 @@ const visibleBudgets = computed(() => budgetRows.value.filter(row => (!budgetSta
 const visibleCosts = computed(() => costRows.value.filter(row => (!costKind.value || row.kind === costKind.value) &&
   textMatches(search.value, row.project__code)))
 const queueMatches = (row, state) => ({ review: row.reviewLines?.length, post: row.post, returned: row.edit,
-  ownership: !row.ownershipConfirmed, posted: row.posted }[state] ?? !state)
+  overtime: row.overDailyLimit, ownership: !row.ownershipConfirmed, posted: row.posted }[state] ?? !state)
 const visibleEntries = computed(() => entryRows.value.filter(row => queueMatches(row, queue.value)
   && (!entryProject.value || row.project === entryProject.value)
   && (!entryFrom.value || row.day >= entryFrom.value) && (!entryTo.value || row.day <= entryTo.value)
@@ -240,6 +246,17 @@ const canCreateBudget = computed(() => projectRows.value.some(item => item.canBu
 const operationMessage = computed(() => message.value)
 const stages = computed(() => entryCatalog.value?.stages || [])
 const tasks = computed(() => (entryCatalog.value?.tasks || []).filter(row => row.stage__name === values.value.stage))
+const recentOwnEntries = computed(() => [...entryRows.value]
+  .filter(row => row.mine && (!current.value || row.id !== current.value.row?.id))
+  .sort((a, b) => b.id - a.id).slice(0, 5))
+const entryHours = computed(() => Number(values.value.hours) || 0)
+const enteredMinutes = computed(() => Math.round(entryHours.value * 60))
+const remainingAfterEntry = computed(() => entryQuota.value
+  ? entryQuota.value.remainingMinutes - enteredMinutes.value : null)
+const entryQuotaExceeded = computed(() => Boolean(entryQuota.value?.overLimit) ||
+  (remainingAfterEntry.value != null && remainingAfterEntry.value < 0))
+const expectedLaborCost = computed(() => entryQuota.value?.rate
+  ? money(entryHours.value * Number(entryQuota.value.rate.hourlyRate)) : null)
 const costPools = computed(() => (organization.value?.departments || []).filter(row => row.active && !row.legacy && row.company))
 const pinnedRules = computed(() => (organization.value?.allocationRules || []).filter(row => row.department === values.value.department_id &&
   (row.active || row.id === values.value.rule_id)))
@@ -260,12 +277,63 @@ watch(() => ['entry', 'revise'].includes(current.value?.action) ? values.value.p
     if (cancelled) return
     entryCatalog.value = catalog
     if (!catalog.stages.includes(values.value.stage)) values.value.stage = catalog.stages[0] || ''
+    const available = catalog.tasks.filter(row => row.stage__name === values.value.stage)
+    if (values.value.task && available.length && !available.some(row => row.name === values.value.task)) {
+      values.value.task = available[0].name
+    }
   } catch (failure) {
     if (!cancelled) dialogError.value = failure.message
   } finally {
     if (!cancelled) catalogLoading.value = false
   }
 })
+
+let quotaSequence = 0
+async function loadEntryQuota() {
+  if (!['entry', 'revise'].includes(current.value?.action) || !values.value.day) {
+    entryQuota.value = null
+    entryQuotaError.value = ''
+    return
+  }
+  const sequence = ++quotaSequence
+  entryQuotaLoading.value = true
+  entryQuotaError.value = ''
+  const query = new URLSearchParams({ day: values.value.day })
+  if (values.value.project) query.set('project', values.value.project)
+  if (values.value.authorId) query.set('author', values.value.authorId)
+  if (values.value.id) query.set('exclude', values.value.id)
+  try {
+    const result = await api('entry-quota/?' + query)
+    if (sequence === quotaSequence) entryQuota.value = result
+  } catch (failure) {
+    if (sequence === quotaSequence) {
+      entryQuota.value = null
+      entryQuotaError.value = failure.message
+    }
+  } finally {
+    if (sequence === quotaSequence) entryQuotaLoading.value = false
+  }
+}
+
+watch(() => [current.value?.action, values.value.day, values.value.project, values.value.authorId, values.value.id],
+  () => {
+    if (['entry', 'revise'].includes(current.value?.action)) void loadEntryQuota()
+  })
+
+function useRecentEntry(row) {
+  values.value.day = row.day
+  values.value.description = row.description
+  values.value.hours = Number(row.hours) || 0
+  values.value.expense = row.expense ?? 0
+  const stage = (entryCatalog.value?.stages || []).includes(row.stage) ? row.stage : values.value.stage
+  values.value.stage = stage
+  const availableTasks = (entryCatalog.value?.tasks || []).filter(item => item.stage__name === stage)
+  if (availableTasks.some(item => item.name === row.task)) values.value.task = row.task
+  else if (availableTasks.length) values.value.task = availableTasks[0].name
+  const categories = entryCatalog.value?.expenseCategories || []
+  if (categories.some(item => item.code === row.expenseCategory)) values.value.expense_category = row.expenseCategory
+  actionDirty.value = true
+}
 
 function reportQuery(filters = reportFilters.value) {
   const query = new URLSearchParams()
@@ -294,6 +362,9 @@ async function load() {
       if (sequence !== loadSequence) return
       if (!warningDirty.value) warningPercent.value = payload.budgetWarningPercent
       marginPercent.value = payload.monthlyMarginPercent ?? ''
+      dailyMinutesLimit.value = payload.dailyMinutesLimit ?? 1440
+      monthlyPlanMin.value = payload.monthlyPlanMin ?? 10000
+      monthlyPlanMax.value = payload.monthlyPlanMax ?? 50000
       systemData.value = payload
     } else {
       const needsOrganization = section.value === 'projects' && admin.value || section.value === 'costs' && canAccount.value
@@ -404,8 +475,7 @@ function actionFields(action) {
   if (action === 'return-budget') return [['note', '退回原因', 'text']]
   if (action === 'entry' || action === 'revise') return [
     ['day', '发生日期', 'date'], ['stage', '项目阶段', 'stageChoice'], ['task', '任务', 'taskChoice'],
-    ['description', '工作内容', 'text'], ['minutes', '工时（分钟）', 'integer'],
-    ['expense', '相关费用（元）', 'money'], ['expense_category', '费用类别', 'expenseCategory'],
+    ['description', '工作内容', 'text'], ['hours', '工时（小时）', 'hours'],
   ]
   if (action === 'review') return [
     ...(admin.value ? [['line', '审核线', 'reviewLine']] : []),
@@ -443,21 +513,25 @@ const actionTitle = action => ({ budget: '编制预算版本', 'edit-budget': '�
 
 async function openAction(action, row = null) {
   actionSubmission.clear()
-  const projectId = row?.project ?? (['close', 'budget', 'final-draft'].includes(action) && row ? row.id : projectRows.value.find(x =>
-    action === 'budget' ? x.canBudget : x.canEnter)?.id)
+  const recent = action === 'entry' ? recentOwnEntries.value[0] : null
+  let projectId = row?.project
+  if (!projectId && recent && projectRows.value.some(x => x.id === recent.project && x.canEnter)) projectId = recent.project
+  if (!projectId) projectId = ['close', 'budget', 'final-draft'].includes(action) && row ? row.id :
+    projectRows.value.find(x => action === 'budget' ? x.canBudget : x.canEnter)?.id
   current.value = { action, row }
   actionDirty.value = false
   const batch = action === 'allocate' ? row : null
   values.value = {
     project: projectId,
     id: row?.id,
+    authorId: row?.authorId,
     note: row?.note || row?.finalDraft?.note || '',
-    day: row?.day || today(),
-    minutes: row?.minutes || 0,
+    day: row?.day || recent?.day || today(),
+    hours: row ? Number(row.hours) || 0 : 0,
     expense: row?.expense || 0,
     expense_category: row?.expenseCategory || '',
-    stage: row?.stage || '',
-    task: row?.task || '',
+    stage: row?.stage || recent?.stage || '',
+    task: row?.task || recent?.task || '',
     description: row?.description || '',
     method: batch?.method || 'hours', reference: batch?.reference || '',
     start: batch?.start || `${currentYear}-01-01`, end: batch?.end || today(), amount: row?.amount ?? batch?.amount ?? '',
@@ -490,7 +564,12 @@ async function runAction(action, row) {
   dialogError.value = ''
   try {
     const payload = action === 'close' ? { project: row.id } : { ...values.value }
-    if (action === 'entry' || action === 'revise') payload.expense = payload.expense || 0
+    if (action === 'entry' || action === 'revise') {
+      payload.expense = payload.expense || 0
+      payload.minutes = Math.round((Number(payload.hours) || 0) * 60)
+      delete payload.hours
+      delete payload.authorId
+    }
     if (action === 'allocate') prepareWeights(payload, payload.department_id)
     if (['budget', 'revise-budget', 'entry'].includes(action) || action === 'allocate' && !row) {
       payload.submissionId = actionSubmission.key(payload)
@@ -684,6 +763,29 @@ async function saveMarginPercent() {
   }
 }
 
+async function saveDailyLimit() {
+  try {
+    await api('organization/actions/parameter/', { key: 'entry_daily_minutes_limit',
+      value: Number(dailyMinutesLimit.value) })
+    message.value = '每日工时上限已更新，新的保存、修订、审核和入账校验立即采用该上限。'
+    await load()
+  } catch (failure) {
+    error.value = failure.message
+  }
+}
+
+async function savePlanLimits() {
+  try {
+    const parse = value => value === '' || value == null ? null : Number(value)
+    await api('organization/actions/parameter/', { key: 'monthly_plan_min_total', value: parse(monthlyPlanMin.value) })
+    await api('organization/actions/parameter/', { key: 'monthly_plan_max_total', value: parse(monthlyPlanMax.value) })
+    message.value = '月成本计划金额提示区间已更新；低于或高于区间只提示，不阻断保存。'
+    await load()
+  } catch (failure) {
+    error.value = failure.message
+  }
+}
+
 async function showHistory(kind, id, versionId = null) {
   const sequence = ++historySequence
   historyState.value = { loading: true, rows: [], error: '' }
@@ -772,6 +874,7 @@ const staffAdminUrl = computed(() => new URL('auth/user/', props.adminUrl).href)
 const historyLabels = { assignment: '项目分派', budget: '编制预算', freeze: '冻结预算', entry: '首次填报', revise: '退回后重提',
   review: '审核', coordinate: '资源协调', post: '入账', allocate: '执行分摊', retry: '重新计算', recognized: '成本入账',
   close: '确认决算', legacy_baseline: '迁移时基线', created: '新增版本', updated: '更新版本', expired: '结束有效期',
+  baseline_generated: '生成月度预算基线',
   'return-budget': '退回预算', 'confirm-entry': '确认发生日归属', confirm_ownership: '确认项目归属' }
 const historyFields = { author: '填报人', day: '发生日期', stage: '阶段', task: '任务', description: '工作内容',
   minutes: '工时（分钟）', imported_hours: '导入工时（小时）', expense: '费用', expense_category: '费用类别',
@@ -974,17 +1077,17 @@ watch([() => props.active, () => props.refresh], async ([active], previous) => {
       <h1 class="sr-only">工时与费用</h1>
       <div class="report-filters" aria-label="投入筛选">
         <label>搜索<input v-model="search" type="search" placeholder="项目、人员或任务"></label>
-        <label>处理状态<select v-model="queue" data-guide="entry-status" @change="updateEntryFilters"><option value="">全部记录</option><option value="review">待我审核</option><option value="returned">待重提</option><option v-if="canAccount" value="post">待入账</option><option value="ownership">归属待确认</option><option value="posted">已入账</option></select></label>
+        <label>处理状态<select v-model="queue" data-guide="entry-status" @change="updateEntryFilters"><option value="">全部记录</option><option value="review">待我审核</option><option value="returned">待重提</option><option v-if="canAccount" value="post">待入账</option><option value="overtime">当日工时超限</option><option value="ownership">归属待确认</option><option value="posted">已入账</option></select></label>
         <label>项目<select v-model="entryProject" @change="updateEntryFilters"><option value="">全部项目</option><option v-for="[id, code] in entryProjects" :key="id" :value="id">{{ code }}</option></select></label>
         <label>开始日期<input v-model="entryFrom" type="date" @change="updateEntryFilters"></label><label>结束日期<input v-model="entryTo" type="date" @change="updateEntryFilters"></label>
         <button v-if="search || queue || entryProject || entryFrom || entryTo" class="button" type="button" @click="resetEntryFilters"><RotateCcw :size="14" />重置</button>
       </div>
       <div v-if="canCreateEntry" class="ledger-toolbar"><button class="button primary" data-tutorial="new-entry" @click="openAction('entry')"><Plus :size="16" />填报投入</button></div>
       <div class="table-scroll" tabindex="0" role="region" aria-label="工时费用台账表格"><table>
-        <thead><tr><th>项目</th><th>人员</th><th>发生日期</th><th>阶段 / 任务</th><th>工作内容</th><th>发生日主部门</th><th class="numeric">工时（分钟）</th><th class="numeric">费用</th><th>项目线</th><th>部门线</th><th>状态</th><th>操作</th></tr></thead>
+        <thead><tr><th>项目</th><th>人员</th><th>发生日期</th><th>阶段 / 任务</th><th>工作内容</th><th>发生日主部门</th><th class="numeric">工时（小时）</th><th class="numeric">预计人工成本</th><th class="numeric">费用</th><th>项目线</th><th>部门线</th><th>状态</th><th>操作</th></tr></thead>
         <tbody><tr v-for="row in visibleEntries" :key="row.id">
           <td class="code">{{ row.projectCode }}</td><td>{{ row.author }}</td><td>{{ row.day }}</td><td>{{ row.stage }} / {{ row.task }}</td><td class="text-cell">{{ row.description }}</td>
-          <td>{{ row.department || '—' }} <span v-if="!row.ownershipConfirmed" class="status" data-status="归属待确认">待确认</span></td><td class="numeric">{{ row.minutes ?? '—' }}</td><td class="numeric">{{ cash(row.expense) }}</td>
+          <td>{{ row.department || '—' }} <span v-if="!row.ownershipConfirmed" class="status" data-status="归属待确认">待确认</span></td><td class="numeric">{{ row.hours ?? '—' }} <span v-if="row.overDailyLimit" class="status" data-status="超限">当日超限 {{ row.dayExcess ?? (row.dayMinutes / 60 - row.dayLimit / 60).toFixed(2) }} 小时</span></td><td class="numeric">{{ cash(row.laborCost) }}</td><td class="numeric">{{ cash(row.expense) }}</td>
           <td><span class="status" :data-status="row.projectReview">{{ row.projectReview }}</span></td><td><span class="status" :data-status="row.resourceReview">{{ row.resourceReview }}</span></td>
           <td><span class="status" :data-status="row.posted ? '已入账' : '待处理'">{{ row.posted ? '已入账' : '待处理' }}</span></td><td class="row-actions">
             <button v-if="row.edit" class="button" @click="openAction('revise', row)"><Pencil :size="14" />重提</button>
@@ -996,7 +1099,7 @@ watch([() => props.active, () => props.refresh], async ([active], previous) => {
             <button class="button" @click="showHistory('entry', row.id)"><History :size="14" />版本</button>
             <details v-if="row.reviewNotes.length"><summary>审核记录</summary><p v-for="(review, i) in row.reviewNotes" :key="i">{{ review.line === 'project_review' ? '项目线' : '部门线' }}：{{ review.decision === 'approved' ? '通过' : '退回' }} {{ review.note }}</p></details>
           </td>
-        </tr><tr v-if="!visibleEntries.length"><td colspan="12" class="empty">当前范围内没有工时或费用记录</td></tr></tbody>
+        </tr><tr v-if="!visibleEntries.length"><td colspan="13" class="empty">当前范围内没有工时或费用记录</td></tr></tbody>
       </table></div>
       <div class="table-footer">共 {{ visibleEntries.length }} 条</div>
     </section>
@@ -1063,8 +1166,9 @@ watch([() => props.active, () => props.refresh], async ([active], previous) => {
       </form>
       <div class="ledger-toolbar">
         <button class="button" type="button" :disabled="!appliedReport || appliedReport.query !== reportQuery()" data-tutorial="report-export" @click="exportReport"><Download :size="15" />导出全量 CSV</button>
-        <div v-if="reportData" class="report-totals" aria-label="报表合计"><div v-for="(value, key) in reportData.totals" :key="key"><span>{{ columnLabels[key] || key }}</span><strong>{{ key === 'hours' ? value : cash(value) }}</strong></div></div>
+        <div v-if="reportData" class="report-totals" aria-label="报表合计"><template v-for="group in reportData.totalGroups || [{ id: 'all', label: '合计', scope: '', values: reportData.totals }]" :key="group.id"><div v-for="(value, key) in group.values" :key="group.id + key" :title="group.scope"><span>{{ group.label }} · {{ columnLabels[key] || key }}</span><strong>{{ key === 'hours' ? value : cash(value) }}</strong></div></template></div>
       </div>
+      <p v-if="reportData" class="quiet" role="note">{{ reportData.totalsNote }} CSV 的合计行也按同样口径分组，明细行与合计行通过「记录类型」区分。</p>
       <p v-if="reportData?.laborBreakdownRestricted" class="quiet" role="note">包含可识别个人成本的范围，实际成本金额受逐人金额权限限制。</p>
       <p v-if="reportData?.rateBasisRestricted" class="quiet" role="note">同时具备费率和逐人金额权限时可查看计价工时。</p>
       <div v-if="reportData" class="table-scroll" tabindex="0" role="region" :aria-label="route.label + '报表表格'"><table>
@@ -1158,6 +1262,10 @@ watch([() => props.active, () => props.refresh], async ([active], previous) => {
       <label class="parameter-toggle"><input type="checkbox" :checked="systemData.approval.delegateEnabled" @change="updateDelegatePolicy">允许有效期内的项目代理人承担项目线审批</label>
       <form class="report-filters" @submit.prevent="saveWarningPercent"><label>预算预警执行比例（%）<input v-model.number="warningPercent" type="number" min="1" max="100" step="1" required></label><button class="button primary" type="submit">保存预警参数</button></form>
       <form class="report-filters" @submit.prevent="saveMarginPercent"><label>月度预算毛利率警戒线（%，留空停用）<input v-model="marginPercent" data-guide="system-settings" type="number" min="0" max="100" step="1"></label><button class="button primary" type="submit">保存毛利率警戒线</button></form>
+      <form class="report-filters" @submit.prevent="saveDailyLimit"><label>单人单日工时上限（分钟，60–1440；24 小时 = 1440）<input v-model.number="dailyMinutesLimit" type="number" min="60" max="1440" step="30" required><span class="field-hint">按人员+日期跨项目合计校验，保存、重提、审核和入账统一执行。</span></label><button class="button primary" type="submit">保存每日工时上限</button></form>
+      <form class="report-filters" @submit.prevent="savePlanLimits"><label>月成本计划建议下限（元，留空恢复默认）<input v-model.number="monthlyPlanMin" type="number" min="0" step="0.01"></label><label>建议上限（元，留空恢复默认）<input v-model.number="monthlyPlanMax" type="number" min="0" step="0.01"></label><button class="button primary" type="submit">保存月计划提示区间</button><span class="field-hint">仅作软提醒，不阻断小额月份或收尾月份保存。</span></form>
+      <div v-if="systemData.testDataWarnings?.length" class="notice role-error" role="alert"><strong>发现疑似未归档的测试项目</strong><p v-for="item in systemData.testDataWarnings" :key="item.id">{{ item.code }} · {{ item.name }}</p><p>请核对合同、冻结预算、投入和成本后，使用 remediation 管理命令归档并保留审计。</p></div>
+      <div v-if="systemData.missingRateStaff?.length" class="notice" role="status"><strong>缺少唯一有效费率的人员</strong><p v-for="item in systemData.missingRateStaff" :key="item.user">{{ item.name }}（{{ item.username }}）{{ item.rates > 1 ? '存在重叠费率' : '无当前有效费率' }}</p><p>工时审核入账和按费率预测会被明确拦截；请在「有效费率」中维护，或在修复命令中显式确认默认费率。</p></div>
       <div class="table-scroll" tabindex="0" role="region" aria-label="系统参数表格"><table><thead><tr><th>参数</th><th>值</th><th>更新于（北京时间）</th></tr></thead><tbody><tr v-for="item in systemData.parameters" :key="item.key"><td>{{ item.label }}</td><td>{{ orgRowLabel(item.value) }}</td><td>{{ dateTime(item.updated_at) }}</td></tr></tbody></table></div>
     </section>
     <section class="surface ledger-panel" data-tutorial="system-log">
@@ -1178,7 +1286,7 @@ watch([() => props.active, () => props.refresh], async ([active], previous) => {
     <PageHelp v-if="actionHelpSteps" :title="actionTitle(current.action)" :active="active" :steps="actionHelpSteps" :anchors="actionHelpAnchors" />
     <form class="role-form"
       @input="actionDirty = true" @change="actionDirty = true" @submit.prevent="runAction(current.action, current.row)">
-      <label v-if="['budget', 'entry'].includes(current.action)">项目<select v-model="values.project" required @change="values.stage = ''; values.task = ''; values.expense_category = ''"><option v-for="item in projectRows.filter(x => current.action === 'budget' ? x.canBudget : x.canEnter)" :key="item.id" :value="item.id">{{ item.code }} {{ item.name }}</option></select></label>
+      <label v-if="['budget', 'entry'].includes(current.action)">项目<select v-model="values.project" required @change="values.expense_category = ''"><option v-for="item in projectRows.filter(x => current.action === 'budget' ? x.canBudget : x.canEnter)" :key="item.id" :value="item.id">{{ item.code }} {{ item.name }}</option></select></label>
       <label v-if="['close', 'final-draft'].includes(current.action)">项目<span>{{ current.row?.code }} {{ current.row?.name }}</span></label>
       <p v-if="current.action === 'final-draft'">预填写金额由已入账成本自动汇总，保存后可重复修改说明或预算基线。</p>
       <template v-if="current.action === 'final-draft'">
@@ -1191,6 +1299,23 @@ watch([() => props.active, () => props.refresh], async ([active], previous) => {
       <p v-if="current.action === 'close'">最终确认将固化已保存的预填写快照并锁定项目财务记录。</p>
       <p v-if="current.action === 'confirm-entry'">根据 {{ current.row.author }} 在 {{ current.row.day }} 的有效任职确认主部门。</p>
       <p v-if="catalogLoading && ['entry', 'revise'].includes(current.action)" role="status">正在读取项目阶段、任务和费用类别…</p>
+      <div v-if="['entry', 'revise'].includes(current.action) && (entryQuota || entryQuotaLoading || entryQuotaError)" class="entry-quota" aria-live="polite">
+        <p v-if="entryQuotaLoading" role="status">正在计算本人当日跨项目工时额度与有效费率…</p>
+        <p v-else-if="entryQuotaError" class="role-error" role="alert">{{ entryQuotaError }}</p>
+        <template v-else-if="entryQuota">
+          <p><strong>当日已填 {{ (entryQuota.usedMinutes / 60).toFixed(2) }} 小时 / 剩余 {{ (entryQuota.remainingMinutes / 60).toFixed(2) }} 小时</strong><span class="field-hint">按人员+日期跨项目共享，每日上限 {{ (entryQuota.limitMinutes / 60).toFixed(2) }} 小时。</span></p>
+          <p v-if="entryQuota.overLimit" class="role-error" role="alert">今日历史累计已超出上限 {{ (entryQuota.overMinutes / 60).toFixed(2) }} 小时。请调整或核对已有记录；超限记录在列表中标为“当日超限”。</p>
+          <p v-else-if="entryQuotaExceeded" class="role-error" role="alert">本次填 {{ entryHours.toFixed(2) }} 小时后将超出剩余额度 {{ (Math.abs(remainingAfterEntry) / 60).toFixed(2) }} 小时，请减少工时或调整日期。</p>
+          <p v-else>本次填入后当日剩余 {{ ((remainingAfterEntry ?? entryQuota.remainingMinutes) / 60).toFixed(2) }} 小时。</p>
+          <p v-if="entryQuota.rate">预计人工成本 = {{ entryHours.toFixed(2) }} 小时 × {{ entryQuota.rate.hourlyRate }} 元/小时 = <strong>{{ expectedLaborCost }}</strong>；费率生效期 {{ entryQuota.rate.startsOn }} 至 {{ entryQuota.rate.endsOn || '长期' }}（员工发生日有效费率）。</p>
+          <p v-else-if="entryQuota.rateError">{{ entryQuota.rateError }}</p>
+          <p v-if="entryQuota.entries.length" class="field-hint">当日已有：<template v-for="(item, index) in entryQuota.entries" :key="item.id">{{ index ? '；' : '' }}{{ item.projectCode }} · {{ item.task }} · {{ item.hours }} 小时</template></p>
+        </template>
+      </div>
+      <div v-if="['entry', 'revise'].includes(current.action) && recentOwnEntries.length" class="entry-recent" aria-label="复用本人最近记录">
+        <span class="field-hint">复用本人最近 5 条记录（复制日期、阶段、任务、工作内容、工时与费用，保留当前项目）：</span>
+        <button v-for="row in recentOwnEntries" :key="row.id" type="button" class="button button-quiet" @click="useRecentEntry(row)">{{ row.day }} · {{ row.task }} · {{ row.description.slice(0, 18) }}</button>
+      </div>
       <label v-for="[key, label, type] in actionFields(current.action)" :key="key" :data-tutorial="'action-' + key">{{ label }}
         <select v-if="type === 'stageChoice'" v-model="values[key]" required @change="values.task = ''"><option v-for="item in stages" :key="item" :value="item">{{ item }}</option></select>
         <select v-else-if="type === 'taskChoice' && tasks.length" v-model="values[key]" required><option value="">请选择</option><option v-for="item in tasks" :key="item.id" :value="item.name">{{ item.name }}</option></select>
@@ -1203,15 +1328,22 @@ watch([() => props.active, () => props.refresh], async ([active], previous) => {
         <select v-else-if="type === 'decision'" v-model="values[key]" required><option value="approved">通过</option><option value="returned">退回</option></select>
         <select v-else-if="type === 'reviewLine'" v-model="values[key]" required><option v-for="item in current.row.reviewLines" :key="item" :value="item">{{ item === 'project_review' ? '项目线' : '部门线' }}</option></select>
         <textarea v-else-if="type === 'text' && key === 'description'" v-model="values[key]" rows="3" maxlength="300" required></textarea>
-        <input v-else v-model="values[key]" :type="type === 'money' || type === 'integer' ? 'number' : type === 'textOptional' ? 'text' : type" :step="type === 'money' ? '0.01' : undefined" :min="key === 'amount' ? 0.01 : ['money', 'integer'].includes(type) ? 0 : key === 'end' ? values.start : undefined" :max="type === 'integer' ? 1440 : key === 'day' ? today() : undefined" :required="!(type === 'textOptional' && values.decision !== 'returned') && key !== 'expense'" :readonly="current.action === 'allocate' && Boolean(current.row)" :maxlength="key === 'reference' ? 64 : 255">
+        <input v-else v-model="values[key]" :type="type === 'money' || type === 'integer' || type === 'hours' ? 'number' : type === 'textOptional' ? 'text' : type" :step="type === 'money' || type === 'hours' ? '0.01' : undefined" :min="key === 'amount' ? 0.01 : ['money', 'integer', 'hours'].includes(type) ? 0 : key === 'end' ? values.start : undefined" :max="type === 'integer' ? 1440 : type === 'hours' ? 24 : key === 'day' ? today() : undefined" :required="!(type === 'textOptional' && values.decision !== 'returned') && key !== 'expense'" :readonly="current.action === 'allocate' && Boolean(current.row)" :maxlength="key === 'reference' ? 64 : 255">
         <span v-if="actionHelp[key] || (key === 'note' && current.action === 'review')" class="field-hint">{{ actionHelp[key] || '退回时必填原因；通过时可选填备注。最多 255 字。' }}</span>
       </label>
+      <details v-if="['entry', 'revise'].includes(current.action)" class="entry-expense" :open="Number(values.expense) > 0">
+        <summary>费用（可选，默认折叠；只填工时时无需展开）</summary>
+        <div class="entry-expense-fields">
+          <label data-tutorial="action-expense">相关费用（元）<input v-model="values.expense" type="number" min="0" step="0.01" inputmode="decimal"><span class="field-hint">{{ actionHelp.expense }}</span></label>
+          <label data-tutorial="action-expense_category">费用类别<select v-model="values.expense_category" :required="Number(values.expense) > 0 && Boolean(entryCatalog?.expenseCategories.length)"><option value="">{{ entryCatalog?.expenseCategories.length ? '请选择（金额为零可留空）' : '未分类' }}</option><option v-for="item in entryCatalog?.expenseCategories || []" :key="item.id" :value="item.code">{{ item.name }}</option></select><span class="field-hint">{{ actionHelp.expense_category }}</span></label>
+        </div>
+      </details>
       <fieldset v-if="current.action === 'allocate' && !values.rule_id && values.method === 'custom'" class="weight-fields">
         <legend>受益权重</legend><label v-for="item in projectsForPool(values.department_id).filter(row => !values.beneficiaries.length || values.beneficiaries.includes(row.id))" :key="item.id">{{ item.code }} {{ item.name }}<input v-model="values.weights[item.id]" type="number" min="0" step="0.00000001" :readonly="Boolean(current.row)"></label>
       </fieldset>
       <p v-if="dialogError" class="role-error" role="alert">{{ dialogError }}</p>
       <div class="dialog-actions"><button class="button" type="button" :disabled="saving" @click="closeAction">取消</button>
-        <button class="button primary" type="submit" :disabled="saving || (current.action === 'final-draft' && (!current.canSaveDraft || !values.budget)) || (['entry', 'revise'].includes(current.action) && (catalogLoading || !entryCatalog))">{{ saving ? '处理中…' : ['freeze', 'close', 'post', 'allocate', 'confirm-entry'].includes(current.action) ? '确认执行' : '保存' }}</button></div>
+        <button class="button primary" type="submit" :disabled="saving || (current.action === 'final-draft' && (!current.canSaveDraft || !values.budget)) || (['entry', 'revise'].includes(current.action) && (catalogLoading || !entryCatalog || entryQuotaExceeded || entryQuotaLoading))">{{ saving ? '处理中…' : ['freeze', 'close', 'post', 'allocate', 'confirm-entry'].includes(current.action) ? '确认执行' : '保存' }}</button></div>
     </form></template>
   </dialog>
 

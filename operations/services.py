@@ -12,6 +12,8 @@ from .models import (
 
 CENT = Decimal("0.01")
 ADMIN_ROLE = "admin"
+DAILY_LIMIT_RULE = "entry_daily_minutes_limit"
+DEFAULT_DAILY_MINUTES = 1440
 
 
 def profile_for(user):
@@ -131,6 +133,37 @@ def project_delegate_review_enabled():
 def budget_warning_percent():
     value = SystemParameter.objects.filter(key="budget_warning_percent").values_list("value", flat=True).first()
     return value if type(value) is int and 1 <= value <= 100 else 100
+
+
+def daily_minutes_limit():
+    value = SystemParameter.objects.filter(key=DAILY_LIMIT_RULE).values_list("value", flat=True).first()
+    return value if type(value) is int and 60 <= value <= 1440 else DEFAULT_DAILY_MINUTES
+
+
+def entry_day_total(author_id, day, exclude_entry_id=None):
+    rows = Entry.objects.filter(author_id=author_id, day=day, withdrawn=False)
+    if exclude_entry_id:
+        rows = rows.exclude(pk=exclude_entry_id)
+    return sum((entry_minutes(minutes, imported) for minutes, imported in
+                rows.values_list("minutes", "imported_hours")), Decimal(0))
+
+
+def entry_day_totals(entries):
+    totals = {}
+    for entry in entries:
+        key = (entry.author_id, entry.day)
+        totals[key] = totals.get(key, Decimal(0)) + entry_minutes(entry.minutes, entry.imported_hours)
+    return totals
+
+
+def daily_limit_error(used_minutes, proposed_minutes, limit=None):
+    limit = daily_minutes_limit() if limit is None else limit
+    total = used_minutes + proposed_minutes
+    if total <= limit:
+        return None
+    return (f"该人员当日累计工时将达到 {total / 60:.2f} 小时，超过每日上限 {limit / 60:.2f} 小时"
+            f"（已填 {used_minutes / 60:.2f} 小时，本次 {proposed_minutes / 60:.2f} 小时）。"
+            "请调整日期或工时；按人员+日期跨项目统一计算。")
 
 
 def active_assignments(user, roles, day, include_legacy=False):
@@ -330,5 +363,4 @@ def can_publish_project_actual(profile, total, contributors):
     if profile.role != Role.LEAD or allows_person_amounts(profile):
         return True
     return total == 0 or contributors > 1
-
 

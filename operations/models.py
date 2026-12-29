@@ -594,6 +594,14 @@ class ActionLog(AppendOnlyRecord):
 
 
 class CompletionForecast(AppendOnlyRecord):
+    REVIEW_DRAFT = "draft"
+    REVIEW_APPROVED = "approved"
+    REVIEW_RETURNED = "returned"
+    REVIEW_CHOICES = (
+        (REVIEW_DRAFT, "待财务复核"),
+        (REVIEW_APPROVED, "已复核"),
+        (REVIEW_RETURNED, "已退回"),
+    )
     project = models.ForeignKey(Project, on_delete=models.PROTECT, related_name="completion_forecasts")
     company = models.ForeignKey(Company, on_delete=models.PROTECT)
     department = models.ForeignKey(Department, on_delete=models.PROTECT)
@@ -608,6 +616,7 @@ class CompletionForecast(AppendOnlyRecord):
     created_at = models.DateTimeField("记录时间", auto_now_add=True)
     request_id = models.UUIDField()
     request_digest = models.CharField(max_length=64)
+    review_status = models.CharField("复核状态", max_length=12, choices=REVIEW_CHOICES, default=REVIEW_APPROVED)
 
     class Meta:
         verbose_name = "预计完工成本快照"
@@ -616,6 +625,39 @@ class CompletionForecast(AppendOnlyRecord):
             models.UniqueConstraint(fields=("project", "request_id"), name="erp_forecast_project_request"),
         ]
         indexes = [models.Index(fields=("project", "-cutoff", "-version"), name="erp_forecast_project_cutoff")]
+
+
+class ForecastReview(AppendOnlyRecord):
+    DECISIONS = (("approved", "复核通过并锁定"), ("returned", "退回修改"))
+    snapshot = models.OneToOneField(CompletionForecast, verbose_name="预测版本", on_delete=models.PROTECT,
+                                    related_name="review")
+    decision = models.CharField("复核结果", max_length=12, choices=DECISIONS)
+    note = models.CharField("复核说明", max_length=300, blank=True)
+    reviewer = models.ForeignKey(User, verbose_name="复核人", on_delete=models.PROTECT,
+                                 related_name="erp_forecast_reviews")
+    actor_name = models.CharField("复核人快照", max_length=150)
+    created_at = models.DateTimeField("复核时间", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "预计完工成本复核"
+        verbose_name_plural = "预计完工成本复核"
+
+
+class ForecastVarianceNote(models.Model):
+    snapshot = models.ForeignKey(CompletionForecast, verbose_name="预测版本", on_delete=models.PROTECT,
+                                 related_name="variance_notes")
+    month = models.DateField("预计月份")
+    kind = models.CharField("成本类别", max_length=12)
+    reason = models.CharField("偏差原因", max_length=500)
+    updated_by = models.ForeignKey(User, verbose_name="更新人", on_delete=models.PROTECT,
+                                   related_name="updated_forecast_variance_notes")
+    updated_at = models.DateTimeField("更新时间", auto_now=True)
+
+    class Meta:
+        verbose_name = "预测偏差原因"
+        verbose_name_plural = "预测偏差原因"
+        constraints = [models.UniqueConstraint(fields=("snapshot", "month", "kind"),
+                                               name="erp_forecast_variance_note")]
 
 
 class FinancialVersion(AppendOnlyRecord):
@@ -740,4 +782,3 @@ class MarginAlertReview(AppendOnlyRecord):
         verbose_name_plural = "毛利异常反馈与确认"
         ordering = ("-created_at", "-pk")
         indexes = [models.Index(fields=("project", "month", "kind"), name="erp_margin_review_lookup")]
-

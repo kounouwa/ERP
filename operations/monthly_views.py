@@ -131,11 +131,14 @@ def detail(request, profile, project_id):
     estimate = None
     if estimates and profile.role in monthly.FINANCE:
         estimate = monthly.figures(None, estimates.labor_cost, estimates.direct_cost, estimates.allocated_cost)
+    annual_baseline = bool(frozen and not frozen.lines.exists())
     return JsonResponse({'project': monthly.project_data(project), 'month': monthly.month_key(month),
         'suggestedMonths': monthly.month_suggestions(project, month), 'frozen': monthly.budget_info(frozen),
         'draft': monthly.budget_info(draft) if profile.role == Role.LEAD or is_submitted or profile.role == ADMIN_ROLE else None,
         'returned': monthly.budget_info(returned) if profile.role in (Role.LEAD, ADMIN_ROLE) else None,
         'budgetToken': budget_token, 'budgetSubmitted': is_submitted, 'canSaveBudget': can_save,
+        'canGenerateBaseline': bool(budget_allowed(project) and annual_baseline and not draft and not returned and
+                                    profile.role in (Role.LEAD, Role.FINANCE, ADMIN_ROLE)),
         'canReviewBudget': can_decide_budget, 'alert': alert, 'projectClosed': FinalAccount.objects.filter(project=project).exists(),
         'comparison': {'budget': plan, 'budgetId': period_budget.pk if period_budget else None,
             'actual': actual, 'counts': counts, 'estimate': estimate,
@@ -187,6 +190,28 @@ def budget_write(request, profile, project, action, data):
     version = track_budget(draft, 'updated' if prior else 'revision_draft' if base else 'budget', user)
     event(user, 'monthly_budget_save', f'budget:{draft.pk}', {'version': version.pk})
     return JsonResponse({'id': draft.pk, 'version': version.pk}, status=200 if prior else 201)
+
+
+def baseline_write(request, profile, project):
+    if profile.role not in (Role.LEAD, Role.FINANCE, ADMIN_ROLE):
+        return error('当前角色没有生成月度预算基线的权限。', 403)
+    if profile.role == Role.LEAD and ProjectAssignment.LEAD not in project_roles(
+            request.user, project, timezone.localdate()):
+        return error('项目负责人分派已经变更。', 403)
+    if not budget_allowed(project):
+        return error('项目预算当前不能变更。', 409)
+    frozen, draft, returned = monthly.budget_state(project)
+    if draft or returned:
+        return error('请先提交、完成或撤回当前月度预算草稿/退回版本，再生成冻结预算的月度基线。', 409)
+    try:
+        budget, rows = monthly.persist_annual_baseline(project, request.user)
+    except ValueError as exc:
+        return error(str(exc), 409)
+    from .versions import track_budget
+    version = track_budget(budget, 'baseline_generated', request.user)
+    event(request.user, 'monthly_baseline_generated', f'budget:{budget.pk}',
+          {'months': len(rows), 'version': version.pk, 'source': 'annual_frozen'})
+    return JsonResponse({'id': budget.pk, 'months': len(rows), 'version': version.pk}, status=201)
 
 
 def final_write(request, profile, project, month, action, data, note):
@@ -251,6 +276,8 @@ def action(request, profile, project_id, action):
         return error('项目授权或归属已变更。', 403)
     if action in ('save-budget', 'submit-budget'):
         return budget_write(request, profile, project, action, data)
+    if action == 'generate-baseline':
+        return baseline_write(request, profile, project)
     if action not in ('feedback', 'confirm-alert', 'submit-final', 'confirm-final', 'return-final'):
         return error('月度项目操作不存在。', 404)
     try:

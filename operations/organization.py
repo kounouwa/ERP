@@ -339,6 +339,11 @@ def save_parameter(data, user):
         label = "预算预警执行比例（%）"
     elif key == "monthly_margin_warning_percent" and (value is None or type(value) is int and 0 <= value <= 100):
         label = "月度预算毛利率警戒线（%）"
+    elif key == "entry_daily_minutes_limit" and type(value) is int and 60 <= value <= 1440:
+        label = "单人单日工时上限（分钟）"
+    elif key in ("monthly_plan_min_total", "monthly_plan_max_total") and (
+            value is None or type(value) in (int, float) and 0 <= value < 10**12):
+        label = "月成本计划建议下限（元）" if key == "monthly_plan_min_total" else "月成本计划建议上限（元）"
     else:
         raise ValueError("当前系统参数无效。")
     parameter, _ = SystemParameter.objects.update_or_create(key=key, defaults={

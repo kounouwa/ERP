@@ -174,7 +174,7 @@ def build_report(kind, request, profile):
         return None, ("当前角色没有该报表权限。", 403)
     try:
         filters = parse_filters(kind, request, profile)
-        all_projects = report_projects(kind, request.user, profile)
+        all_projects = report_projects(kind, request.user, profile).filter(archived=False)
         projects = accessible_projects(kind, all_projects, profile, filters)
     except ValueError as exc:
         return None, (str(exc), 400)
@@ -384,7 +384,7 @@ def build_report(kind, request, profile):
     else:
         return None, ("报表类型不存在。", 404)
 
-    aggregate_fields = ("cost", "amount", "postedAmount", "pendingAmount", "final", "variance", "budget", "labor", "expense", "allocated", "hours")
+    aggregate_fields = ("cost", "amount", "postedAmount", "pendingAmount", "budget", "labor", "expense", "allocated", "hours")
     aggregate = {}
     has_restricted_labor = any(row.get("laborBreakdownRestricted") for row in rows)
     for field in aggregate_fields:
@@ -393,6 +393,29 @@ def build_report(kind, request, profile):
         values = [Decimal(row[field]) for row in rows if row.get(field) not in (None, "")]
         if values:
             aggregate[field] = decimal_text(sum(values, Decimal("0.00")))
+    final_aggregate = {}
+    final_project_count = sum(1 for row in rows if row.get("final") not in (None, ""))
+    if not has_restricted_labor:
+        for field in ("final", "variance"):
+            values = [Decimal(row[field]) for row in rows if row.get(field) not in (None, "")]
+            if values:
+                final_aggregate[field] = decimal_text(sum(values, Decimal("0.00")))
+    full_label = {
+        "project": "全量成本/预算合计", "budget": "全量成本/预算合计",
+        "company": "全量成本/预算合计", "department": "全量成本/预算合计",
+        "person": "全量人员成本合计", "expense": "全量费用合计",
+        "allocation": "全量批次金额合计", "final": "全部决算项目合计",
+    }.get(kind, "全量合计")
+    total_groups = [{
+        "id": "all", "label": full_label, "scope": "当前筛选范围内全部明细行",
+        "projectCount": len(rows), "values": aggregate,
+    }]
+    if final_aggregate:
+        total_groups.append({
+            "id": "closed", "label": "已决算项目决算/差异合计",
+            "scope": f"仅统计当前筛选范围内 {final_project_count} 个已决算项目",
+            "projectCount": final_project_count, "values": final_aggregate,
+        })
     options = list(all_projects.select_related("company", "owner_department").order_by("code"))
     departments = {p.owner_department_id for p in options if p.owner_department_id}
     if profile.role == Role.RESOURCE:
@@ -408,7 +431,10 @@ def build_report(kind, request, profile):
         "person_id", "person__first_name", "person__username").distinct() if show_person_filter else []
     return {"kind": kind, "title": title, "filters": {key: value.isoformat() if isinstance(value, date) else value
                                                          for key, value in filters.items()},
-            "rows": rows, "totals": aggregate, "sourcesAvailable": can_view_sources,
+            "rows": rows, "totals": aggregate, "finalTotals": final_aggregate,
+            "finalProjectCount": final_project_count, "totalGroups": total_groups,
+            "totalsNote": "全量成本/预算合计统计当前筛选范围内全部项目；决算金额及差异仅统计已决算项目。",
+            "sourcesAvailable": can_view_sources,
             "laborBreakdownRestricted": has_restricted_labor,
             "rateBasisRestricted": kind == "person" and restricts_labor_hours(profile),
             "filtersAvailable": {"companies": sorted({(p.company_id, p.company.name) for p in options if p.company_id}),
@@ -455,10 +481,24 @@ def response(kind, request, profile, as_csv=False):
         for field in row:
             if field != "sources" and field not in fields:
                 fields.append(field)
-    writer.writerow(fields + ["来源明细"])
+    writer.writerow(fields + ["记录类型", "合计分组", "统计范围", "来源明细"])
+    money_fields = {"cost", "amount", "postedAmount", "pendingAmount", "budget", "labor", "expense", "allocated",
+                    "final", "variance", "hours"}
+    def cell(field, value):
+        if value is None:
+            return ""
+        if field in money_fields:
+            return value
+        return safe_cell(value)
     for row in payload["rows"]:
-        writer.writerow([row.get(field, "") if field in payload["totals"] else safe_cell(row.get(field, "")) for field in fields] +
+        writer.writerow([cell(field, row.get(field, "")) for field in fields] +
+                        ["明细", "", ""] +
                         [safe_cell(json.dumps(row.get("sources", []), ensure_ascii=False, cls=DjangoJSONEncoder))])
+    for group in payload.get("totalGroups", []):
+        if not group.get("values"):
+            continue
+        writer.writerow([group["values"].get(field, "") for field in fields] +
+                        ["合计", group["label"], group["scope"], ""])
     response = HttpResponse("\ufeff" + output.getvalue(), content_type="text/csv; charset=utf-8")
     response["Content-Disposition"] = f'attachment; filename="erp-report-{kind}.csv"'
     return response

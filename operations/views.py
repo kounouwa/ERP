@@ -1,3 +1,5 @@
+import csv
+import io
 import json
 from functools import wraps
 from decimal import Decimal, InvalidOperation
@@ -9,7 +11,7 @@ from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.db import DatabaseError, IntegrityError, connection, transaction
 from django.db.models import Q, Sum
-from django.http import JsonResponse
+from django.http import HttpResponse, JsonResponse
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 from django.views.decorators.cache import never_cache
@@ -28,10 +30,11 @@ from .reports import REPORTS, parse_filters, response as report_response
 from .locking import lock_project, serialize_sqlite_write
 from .services import (
     ADMIN_ROLE, access_profile, allows_person_amounts, allows_rates, applicable_staff_rates, approved,
-    budget_warning_percent, effective_department,
+    budget_warning_percent, daily_limit_error, daily_minutes_limit, effective_department,
     can_publish_project_actual, contributor_counts, employee_company, entries_for, entry_review_logs, financial_projects,
     money, project_roles, projects_for,
-    entry_minutes, project_delegate_review_enabled, restricted_labor_projects, restricts_labor_hours,
+    entry_day_total, entry_day_totals, entry_minutes, project_delegate_review_enabled, restricted_labor_projects,
+    restricts_labor_hours,
     review_departments, review_lines, scope_company, totals,
     visible_rates,
 )
@@ -162,7 +165,8 @@ def usage_guide(request, profile):
     return JsonResponse({"outcome": result.outcome})
 
 
-def entry_data(entry, user, profile, logs, delegate_enabled=None):
+def entry_data(entry, user, profile, logs, delegate_enabled=None, day_minutes=None, day_limit=None,
+               labor_cost=None):
     history, current = logs
     admin = profile.role == ADMIN_ROLE
     lines = review_lines(entry, user, profile, current, delegate_enabled)
@@ -170,11 +174,19 @@ def entry_data(entry, user, profile, logs, delegate_enabled=None):
                 and Review.RETURNED in (entry.project_review, entry.resource_review))
     can_view_expense = entry.author_id == user.pk or allows_person_amounts(profile)
     hide_hours = entry.posted and restricts_labor_hours(profile)
+    minutes = entry_minutes(entry.minutes, entry.imported_hours)
     return {
         "id": entry.pk, "project": entry.project_id, "projectCode": entry.project.code,
+        "authorId": entry.author_id,
         "author": entry.author.first_name or entry.author.get_username(), "day": entry.day,
+        "mine": entry.author_id == user.pk,
         "stage": entry.stage, "task": entry.task, "description": entry.description,
         "department": entry.department_snapshot, "minutes": None if hide_hours else entry.minutes,
+        "hours": None if hide_hours else format(minutes / 60, ".2f"),
+        "laborCost": labor_cost if can_view_expense else None,
+        "dayMinutes": None if hide_hours else day_minutes,
+        "dayLimit": day_limit,
+        "overDailyLimit": bool(not hide_hours and day_minutes is not None and day_limit and day_minutes > day_limit),
         "importedHours": None if hide_hours else entry.imported_hours,
         "ownershipConfirmed": entry.ownership_confirmed,
         "expense": entry.expense if can_view_expense else None,
@@ -197,14 +209,77 @@ def entry_data(entry, user, profile, logs, delegate_enabled=None):
 
 
 @business_view("GET")
+def entry_quota(request, profile):
+    """Per-person, per-day shared quota and effective rate preview for the entry form."""
+    user = request.user
+    admin = profile.role == ADMIN_ROLE
+    raw_day = request.GET.get("day")
+    day = parse_date(raw_day) if raw_day else None
+    if day is None or day.year < 1900 or day > timezone.localdate():
+        return error("请选择不晚于今天的有效日期。", 422)
+    raw_author = request.GET.get("author")
+    if raw_author and (not raw_author.isascii() or not raw_author.isdigit()):
+        return error("人员筛选无效。", 422)
+    author_id = int(raw_author) if raw_author else user.pk
+    if author_id != user.pk and not admin:
+        return error("只能查看本人的当日工时额度。", 403)
+    author = get_user_model().objects.filter(pk=author_id, is_active=True).first()
+    if author is None:
+        return error("人员不存在。", 404)
+    exclude_id = None
+    raw_exclude = request.GET.get("exclude")
+    if raw_exclude:
+        if not raw_exclude.isascii() or not raw_exclude.isdigit():
+            return error("记录筛选无效。", 422)
+        exclude_id = int(raw_exclude)
+        target = Entry.objects.filter(pk=exclude_id, author_id=author_id, withdrawn=False, posted=False).first()
+        if target is None or (not admin and target.author_id != user.pk):
+            return error("只能从当日额度中排除正在修改的本人未入账记录。", 403)
+    limit = daily_minutes_limit()
+    records = (Entry.objects.filter(author_id=author_id, day=day, withdrawn=False)
+               .exclude(pk=exclude_id).select_related("project").order_by("pk"))
+    used_decimal = sum((entry_minutes(entry.minutes, entry.imported_hours) for entry in records), Decimal(0))
+    used = int(used_decimal)
+    rows = [{"id": entry.pk, "project": entry.project_id, "projectCode": entry.project.code,
+             "task": entry.task, "hours": format(entry_minutes(entry.minutes, entry.imported_hours) / 60, ".2f")}
+            for entry in records]
+    rate_data = None
+    rate_error = ""
+    raw_project = request.GET.get("project")
+    if raw_project:
+        if not raw_project.isascii() or not raw_project.isdigit():
+            return error("项目筛选无效。", 422)
+        project = projects_for(user, profile).filter(pk=int(raw_project)).first()
+        if project is None:
+            return error("没有该项目的有效工时填报权限。", 403)
+        department = effective_department(author, day)
+        rates = applicable_staff_rates(author, day, project.company_id,
+                                       department.company_id if department else None)
+        if len(rates) > 1:
+            rate_error = "该员工在发生日存在重叠费率，请先由有权限的人员核对。"
+        elif not rates:
+            rate_error = "该员工在发生日没有有效的小时费率，请先维护费率后再入账或估算。"
+        else:
+            rate = rates[0]
+            rate_data = {"id": rate.pk, "hourlyRate": format(rate.hourly_rate, "f"),
+                         "startsOn": rate.starts_on, "endsOn": rate.ends_on, "currency": rate.currency}
+    return JsonResponse({
+        "day": day, "authorId": author_id, "limitMinutes": limit, "usedMinutes": used,
+        "remainingMinutes": max(limit - used, 0), "overMinutes": max(used - limit, 0),
+        "overLimit": used > limit, "entries": rows,
+        "rate": rate_data, "rateError": rate_error,
+    })
+
+
+@business_view("GET")
 def ledger(request, profile):
     user = request.user
     admin = profile.role == ADMIN_ROLE
     page = request.GET.get("page")
     if page and ("reports" if page == "final-accounts" else page) not in ROLE_MENUS[profile.role]:
         return error("当前角色没有此页面权限。", 403)
-    projects = list(projects_for(user, profile).select_related("company", "owner_department", "lead", "alternate")
-                    .order_by("code"))
+    projects = list(projects_for(user, profile).filter(archived=False)
+                    .select_related("company", "owner_department", "lead", "alternate").order_by("code"))
     project_map = {project.pk: project for project in projects}
     finance_ids = list(financial_projects(user, profile).values_list("pk", flat=True))
     finance_set = set(finance_ids)
@@ -213,9 +288,40 @@ def ledger(request, profile):
         entries = list(entries_for(user, profile).select_related("project", "author").order_by("-day", "-pk"))
         reviews = entry_review_logs(entries)
         delegate_enabled = project_delegate_review_enabled()
+        author_ids = {entry.author_id for entry in entries}
+        days = {entry.day for entry in entries}
+        related_entries = list(Entry.objects.filter(withdrawn=False, author_id__in=author_ids, day__in=days)
+                               .only("author_id", "day", "minutes", "imported_hours"))
+        day_totals = entry_day_totals(related_entries)
+        limit = daily_minutes_limit()
+        entry_ids = [entry.pk for entry in entries]
+        posted_labor = {row["entry_id"]: row["total"] for row in
+                        Cost.objects.filter(entry_id__in=entry_ids, kind="labor")
+                        .values("entry_id").annotate(total=Sum("amount"))}
+        rate_cache = {}
         for entry in entries:
+            labor = None
+            if entry.author_id == user.pk or allows_person_amounts(profile):
+                if entry.posted:
+                    labor = money(posted_labor.get(entry.pk, Decimal("0.00")))
+                else:
+                    minutes = entry_minutes(entry.minutes, entry.imported_hours)
+                    if minutes:
+                        department = entry.department_at_occurrence or effective_department(entry.author, entry.day)
+                        key = (entry.author_id, entry.day, entry.project.company_id,
+                               department.company_id if department else None)
+                        if key not in rate_cache:
+                            rate_cache[key] = applicable_staff_rates(
+                                entry.author, entry.day, entry.project.company_id, key[3])
+                        rates = rate_cache[key]
+                        if len(rates) == 1 and rates[0].currency == "CNY":
+                            labor = money(minutes / 60 * rates[0].hourly_rate)
+                    else:
+                        labor = money(Decimal("0.00")) if entry.expense else None
+            day_minutes = day_totals.get((entry.author_id, entry.day))
             display_entries.append(entry_data(entry, user, profile,
-                reviews.get(f"entry:{entry.pk}", ([], [])), delegate_enabled))
+                reviews.get(f"entry:{entry.pk}", ([], [])), delegate_enabled,
+                day_minutes=day_minutes, day_limit=limit, labor_cost=labor))
 
     frozen = {}
     budgets = Budget.objects.filter(project_id__in=finance_ids).select_related("project").order_by("-pk")
@@ -506,6 +612,8 @@ def project_planning_action(request, profile, project_id, action):
                 if not isinstance(items, list) or len(items) > 120:
                     return error("月计划列表格式无效。", 422)
                 prepared = []
+                plan_min, plan_max = monthly.monthly_plan_limits()
+                plan_warnings = []
                 seen_months = set()
                 for row in items:
                     month = parse_date(str(row.get("month", ""))) if isinstance(row, dict) else None
@@ -526,8 +634,10 @@ def project_planning_action(request, profile, project_id, action):
                     if any(not amount.is_finite() or amount < 0 or amount != amount.quantize(Decimal("0.01")) for amount in components):
                         return error("月计划金额须为非负两位小数。", 422)
                     total = sum(components, Decimal("0.00"))
-                    if not Decimal("10000.00") <= total <= Decimal("50000.00"):
-                        return error("每项目每月计划成本须在 10,000 至 50,000 元。", 422)
+                    if plan_min and total < Decimal(str(plan_min)):
+                        plan_warnings.append(f"{month:%Y-%m} 合计 {total:.2f} 元低于建议下限 {Decimal(str(plan_min)):.2f} 元")
+                    if plan_max and total > Decimal(str(plan_max)):
+                        plan_warnings.append(f"{month:%Y-%m} 合计 {total:.2f} 元高于建议上限 {Decimal(str(plan_max)):.2f} 元")
                     prepared.append((item, month, components))
                 for item, month, components in prepared:
                     item = item or ProjectMonthlyPlan(project=project, month=month)
@@ -548,7 +658,8 @@ def project_planning_action(request, profile, project_id, action):
                     record("monthly_plan", item, "deactivated", request.user,
                         {"month": item.month, "labor_cost": item.labor_cost, "direct_cost": item.direct_cost,
                          "allocated_cost": item.allocated_cost, "active": False}, project.pk)
-                return JsonResponse({"saved": len(items)})
+                return JsonResponse({"saved": len(items), "warnings": plan_warnings,
+                                     "limitNote": "月计划金额区间仅作软提醒，已按输入金额保存。"})
             return error("项目计划操作不存在。", 404)
     except (ValueError, InvalidOperation) as exc:
         return error(str(exc), 422)
@@ -694,7 +805,7 @@ def forecast_history(request, profile, project_id, version=None):
     snapshot = snapshots.filter(project=project, version=version).first()
     if snapshot is None:
         return error("预测版本不存在。", 404)
-    return JsonResponse(forecasts.snapshot_detail(snapshot, profile))
+    return JsonResponse(forecasts.snapshot_detail(snapshot, profile, request.user))
 
 
 @business_view("POST")
@@ -715,7 +826,141 @@ def forecast_capture(request, profile, project_id):
         return error(str(exc), 409)
     except ValueError as exc:
         return error(str(exc), 422)
-    return JsonResponse(forecasts.snapshot_data(snapshot, profile), status=201 if created else 200)
+    return JsonResponse(forecasts.snapshot_data(snapshot, profile, request.user), status=201 if created else 200)
+
+
+@business_view("GET")
+def forecast_baseline(request, profile, project_id):
+    if profile.role not in forecasts.FORECAST_ROLES:
+        return error("当前角色没有预计完工成本权限。", 403)
+    unavailable = forecast_storage_unavailable()
+    if unavailable:
+        return unavailable
+    project = financial_projects(request.user, profile).filter(pk=project_id).first()
+    if project is None:
+        return error("请选择有预测权限的项目。", 403)
+    raw_cutoff = request.GET.get("cutoff")
+    cutoff = parse_date(raw_cutoff) if raw_cutoff else timezone.localdate()
+    if cutoff is None or cutoff.year < 1900 or cutoff > timezone.localdate():
+        return error("预测截止日无效。", 422)
+    try:
+        return JsonResponse(forecasts.forecast_baseline(request.user, profile, project, cutoff))
+    except forecasts.ForecastConflict as exc:
+        return error(str(exc), 409)
+
+
+@business_view("GET")
+def forecast_comparison(request, profile, project_id):
+    if profile.role not in forecasts.FORECAST_ROLES:
+        return error("当前角色没有预计完工成本权限。", 403)
+    unavailable = forecast_storage_unavailable()
+    if unavailable:
+        return unavailable
+    project = financial_projects(request.user, profile).filter(pk=project_id).first()
+    if project is None:
+        return error("请选择有预测权限的项目。", 403)
+    raw_version = request.GET.get("version")
+    if raw_version:
+        if not raw_version.isascii() or not raw_version.isdigit():
+            return error("预测版本无效。", 422)
+        version = int(raw_version)
+    else:
+        version = None
+    try:
+        result = forecasts.comparison(request.user, profile, project, version)
+    except ValueError as exc:
+        return error(str(exc), 404)
+    except forecasts.ForecastConflict as exc:
+        return error(str(exc), 409)
+    return JsonResponse(result)
+
+
+@business_view("GET")
+def forecast_comparison_csv(request, profile, project_id):
+    if profile.role not in forecasts.FORECAST_ROLES:
+        return error("当前角色没有预计完工成本权限。", 403)
+    unavailable = forecast_storage_unavailable()
+    if unavailable:
+        return unavailable
+    project = financial_projects(request.user, profile).filter(pk=project_id).first()
+    if project is None:
+        return error("请选择有预测权限的项目。", 403)
+    raw_version = request.GET.get("version")
+    if raw_version:
+        if not raw_version.isascii() or not raw_version.isdigit():
+            return error("预测版本无效。", 422)
+        version = int(raw_version)
+    else:
+        version = None
+    try:
+        result = forecasts.comparison(request.user, profile, project, version)
+    except ValueError as exc:
+        return error(str(exc), 404)
+    if result.get("amountsRestricted"):
+        return error("当前账号没有查看预测偏差金额的权限。", 403)
+    if not result.get("version"):
+        return error("该项目暂无预测版本。", 409)
+    output = io.StringIO(newline="")
+    writer = csv.writer(output)
+    writer.writerow(["项目编号", "项目名称", "预测版本", "比较截止日", "月份", "成本类别", "剩余估算",
+                     "截止日后已入账", "待入账", "偏差", "执行率(%)"])
+    base = [project.code, project.name, result["version"], result["cutoff"]]
+    for row in result["rows"]:
+        writer.writerow(base + [row["month"], row["label"], row["forecast"], row["actual"],
+                               row["pending"], row["variance"], row["execution"] or ""])
+    for kind, total in result.get("totalsByKind", {}).items():
+        writer.writerow(base + ["合计", forecasts.KIND_LABELS[kind], total["forecast"], total["actual"],
+                               total["pending"], total["variance"], total["execution"] or ""])
+    summary_data = result.get("summary") or {}
+    writer.writerow(base + ["版本汇总", "", summary_data.get("forecastRemaining", ""),
+                           summary_data.get("actualAfterCutoff", ""), summary_data.get("pending", ""),
+                           summary_data.get("variance", ""), summary_data.get("execution") or ""])
+    response = HttpResponse("\ufeff" + output.getvalue(), content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = f'attachment; filename="erp-forecast-comparison-{project.pk}.csv"'
+    ActionLog.objects.create(actor=request.user, action="export", target="forecast-comparison",
+                             details={"project": project.pk, "version": result["version"], "rows": len(result["rows"])})
+    return response
+
+
+@business_view("POST")
+def forecast_review(request, profile, project_id, version):
+    if profile.role not in forecasts.REVIEW_ROLES:
+        return error("只有财务或系统管理员可以复核预计完工成本版本。", 403)
+    unavailable = forecast_storage_unavailable()
+    if unavailable:
+        return unavailable
+    data = parse(request)
+    if data is None:
+        return error("请输入有效的 JSON 数据。")
+    try:
+        item = forecasts.review(request.user, profile, project_id, version, data)
+    except PermissionError as exc:
+        return error(str(exc), 403)
+    except forecasts.ForecastConflict as exc:
+        return error(str(exc), 409)
+    except ValueError as exc:
+        return error(str(exc), 422)
+    return JsonResponse(forecasts.snapshot_detail(item.snapshot, profile, request.user), status=201)
+
+
+@business_view("POST")
+def forecast_variance_note(request, profile, project_id):
+    if profile.role not in forecasts.FORECAST_ROLES:
+        return error("当前角色没有预测偏差说明权限。", 403)
+    unavailable = forecast_storage_unavailable()
+    if unavailable:
+        return unavailable
+    data = parse(request)
+    if data is None:
+        return error("请输入有效的 JSON 数据。")
+    try:
+        note = forecasts.record_variance_note(request.user, profile, project_id, data)
+    except PermissionError as exc:
+        return error(str(exc), 403)
+    except ValueError as exc:
+        return error(str(exc), 422)
+    return JsonResponse({"id": note.pk, "month": note.month.isoformat()[:7], "kind": note.kind,
+                         "reason": note.reason, "updatedAt": note.updated_at}, status=201)
 
 
 def forecast_storage_unavailable():
@@ -747,6 +992,7 @@ def system(request, profile):
             return error("日志页码无效。", 422)
         logs = logs.filter(pk__lt=int(before))
     page = list(logs[:101])
+    from .remediation import missing_rates, suspicious_test_projects
     return JsonResponse({
         "users": [{"id": user.pk, "username": user.get_username(), "name": user.first_name or user.get_username(),
                    "active": user.is_active, "staff": user.is_staff, "superuser": user.is_superuser,
@@ -773,6 +1019,12 @@ def system(request, profile):
         "parameters": list(SystemParameter.objects.values("key", "label", "value", "updated_at")),
         "budgetWarningPercent": budget_warning_percent(),
         "monthlyMarginPercent": rule.value if (rule := monthly.margin_rule()) else None,
+        "dailyMinutesLimit": daily_minutes_limit(),
+        "monthlyPlanMin": monthly.monthly_plan_limits()[0],
+        "monthlyPlanMax": monthly.monthly_plan_limits()[1],
+        "testDataWarnings": [{"id": item.pk, "code": item.code, "name": item.name}
+                             for item in suspicious_test_projects()],
+        "missingRateStaff": missing_rates(),
         "dictionary": {"stages": list(forms.STAGES), "projectStages": list(
             ProjectStage.objects.values("id", "name", "company_id", "project_id", "active")),
             "expenseCategories": list(ExpenseCategory.objects.values(
@@ -1056,8 +1308,9 @@ def change_record(user, profile, action, data):
         get_user_model().objects.select_for_update().get(pk=author.pk)
         used = Entry.objects.filter(author=author, day=values["day"], withdrawn=False).exclude(pk=item.pk if item else None)
         used_minutes = sum(entry_minutes(minutes, imported) for minutes, imported in used.values_list("minutes", "imported_hours"))
-        if used_minutes + values["minutes"] > 1440:
-            return error("本人当天总工时不得超过 24 小时。", 422)
+        limit_error = daily_limit_error(used_minutes, Decimal(values["minutes"]))
+        if limit_error:
+            return error(limit_error, 422)
         department = effective_department(author, values["day"])
         if not department or department.company_id != project.company_id:
             return error("发生日须有与项目同公司的有效主部门任职。", 422)
@@ -1078,6 +1331,11 @@ def change_record(user, profile, action, data):
         line = data.get("line") or lines[0]
         if line not in lines:
             return error("请选择可处理的审核线。", 422)
+        if values["decision"] == Review.APPROVED:
+            get_user_model().objects.select_for_update().get(pk=item.author_id)
+            limit_error = daily_limit_error(entry_day_total(item.author_id, item.day), Decimal(0))
+            if limit_error:
+                return error("该人员当日累计工时不满足上限，请退回并调整后再审核。" + limit_error, 422)
         setattr(item, line, values["decision"])
         item.save(update_fields=[line])
         values["line"] = line
@@ -1102,10 +1360,13 @@ def change_record(user, profile, action, data):
     elif action == "post":
         if item.posted or not approved(item) or not item.ownership_confirmed:
             return error("仅双审通过且未入账的投入可以核算。", 409)
+        get_user_model().objects.select_for_update().get(pk=item.author_id)
+        limit_error = daily_limit_error(entry_day_total(item.author_id, item.day), Decimal(0))
+        if limit_error:
+            return error("该人员当日累计工时超过上限，暂不能入账；请先调整或退回相关记录。" + limit_error, 422)
         rate = None
         has_time = bool(item.imported_hours or item.minutes)
         if has_time:
-            get_user_model().objects.select_for_update().get(pk=item.author_id)
             rates = applicable_staff_rates(item.author, item.day, project.company_id,
                                           item.department_at_occurrence.company_id if item.department_at_occurrence_id else None)
             if len(rates) > 1:
