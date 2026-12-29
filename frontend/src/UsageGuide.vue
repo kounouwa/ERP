@@ -135,7 +135,7 @@ function stepLocation(step) {
   if (!step.page) return ''
   const params = new URLSearchParams(monthlySearch)
   if (step.page === '/monthly/') {
-    if (step.section && params.has('project')) params.set('section', step.section)
+    if (step.section) params.set('section', step.section)
     return step.page + (params.size ? '?' + params : '')
   }
   if (step.revenue && params.has('project')) {

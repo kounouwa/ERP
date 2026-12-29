@@ -44,6 +44,16 @@ const overviewHelp = computed(() => [
     props.account.role === 'finance' ? [...monthlyHelp.financeBudget, ...monthlyHelp.financeFinal] :
     [...monthlyHelp.leadBudget, ...monthlyHelp.leadFinal, ...monthlyHelp.leadAlert]),
 ])
+const overviewAnchors = computed(() => {
+  const month = '[data-guide=monthly-month]'
+  if (data.value) return [month]
+  if (management.value) return [month, '[data-guide=monthly-alert-directory]', '[data-guide=monthly-alert-directory]']
+  if (props.account.role === 'finance') return [month, '[data-guide=monthly-budget-directory]', '[data-guide=monthly-budget-directory]',
+    '[data-guide=monthly-final-directory]', '[data-guide=monthly-final-directory]']
+  return [month, '[data-guide=monthly-budget-directory]', '[data-guide=monthly-budget-directory]',
+    '[data-guide=monthly-budget-directory]', '[data-guide=monthly-final-directory]',
+    '[data-guide=monthly-final-directory]', '[data-guide=monthly-alert-directory]']
+})
 const focusRow = computed(() => rows.value.find(row => row.month === budgetMonth.value))
 const year = computed(() => Number(budgetMonth.value.slice(0, 4)))
 const outsideProject = computed(() => {
@@ -199,8 +209,8 @@ function variance(key) {
       <button class="button" type="button" data-guide="monthly-refresh" :disabled="pending || busy || dirty" @click="version++">刷新数据</button></div>
     <div class="monthly-help-bar">
       <a class="button page-help-trigger monthly-flow-link" href="/guide/#monthly-project-flow">月度项目工作完整流程</a>
-      <PageHelp :active="active" :title="management ? '预警待办与筛选' : '月度待办与筛选'" :steps="data ? monthlyHelp.choose : overviewHelp" :anchors="['[data-guide=monthly-month]']" target="monthly-overview-help" />
-      <PageHelp v-if="!management && section === 'close'" :active="active" title="月度成本闭环" :steps="monthlyHelp.close" :anchors="['[data-tutorial=monthly-close-tab], [data-guide=monthly-month]']" target="monthly-close-help" />
+      <PageHelp :active="active" :title="management ? '预警待办与筛选' : '月度待办与筛选'" :steps="data ? monthlyHelp.choose : overviewHelp" :anchors="overviewAnchors" target="monthly-overview-help" />
+      <PageHelp v-if="!management && section === 'close'" :active="active" title="月度成本闭环" :steps="monthlyHelp.close" :anchors="['[data-tutorial=monthly-close-tab], [data-guide=monthly-month]', '[data-tutorial=monthly-close-switch], [data-tutorial=monthly-budget-tab], [data-tutorial=monthly-final-tab], [data-guide=monthly-month]']" target="monthly-close-help" />
       <PageHelp v-if="!management" :active="active" title="月度预算" :steps="account.role === 'finance' ? monthlyHelp.financeBudget : monthlyHelp.leadBudget" :terms="[terms.frozen, terms.margin]" :anchors="['[data-guide=monthly-project], [data-guide=monthly-month]', '[data-guide=monthly-budget-amount], [data-guide=monthly-budget-year], [data-guide=monthly-budget-freeze], [data-tutorial=monthly-budget-tab]', '[data-tutorial=monthly-budget-save], [data-tutorial=monthly-budget-tab]']" related="/guide/#monthly-project-flow" target="monthly-budget-directory" />
       <PageHelp v-if="!management" :active="active" title="月度决算" :steps="account.role === 'lead' ? monthlyHelp.leadFinal : monthlyHelp.financeFinal" :terms="[terms.final, terms.actual, terms.allocation]" :anchors="['[data-tutorial=monthly-final-tab], [data-guide=monthly-month]', '[data-guide=monthly-final-note], [data-tutorial=monthly-final-tab]']" related="/guide/#monthly-project-flow" target="monthly-final-directory" />
       <PageHelp :active="active" title="毛利预警" :steps="management ? monthlyHelp.managementAlert : account.role === 'lead' ? monthlyHelp.leadAlert : ['核对冻结预算毛利与警戒线。在授权范围内查看负责人反馈及沟通记录。']" :terms="[terms.margin, terms.alert]" :anchors="['[data-guide=monthly-alert-note], [data-guide=monthly-alert-history], [data-tutorial=monthly-alert-tab], [data-guide=monthly-month]', '[data-guide=monthly-alert-note], [data-guide=monthly-alert-history]']" target="monthly-alert-directory" />
@@ -235,7 +245,7 @@ function variance(key) {
 
       <section v-if="section === 'close'" class="surface ledger-panel monthly-panel monthly-close-intro">
         <div class="section-heading"><div><h2>{{ month }} 月度成本确认单</h2><p>预算基线 → 滚动预测（EAC）→ 月度决算，在同一页完成；仍可切换到只看预算或只看决算。</p></div>
-          <div class="dialog-actions"><a :href="href(project, month, 'budget')" class="button" @click="confirmLeave">只看预算</a><a :href="href(project, month, 'final')" class="button" @click="confirmLeave">只看决算</a></div></div>
+          <div class="dialog-actions" data-tutorial="monthly-close-switch"><a :href="href(project, month, 'budget')" class="button" @click="confirmLeave">只看预算</a><a :href="href(project, month, 'final')" class="button" @click="confirmLeave">只看决算</a></div></div>
         <ol class="monthly-steps"><li>核对预算基线与待处理记录</li><li>更新剩余工作估算并提交财务复核</li><li>填写差额原因并提交月结</li></ol>
         <p class="quiet">本页不改变成本口径：预算仍是基线，EAC 是滚动预测，月度决算确认当月实际与预算差异。</p>
       </section>

@@ -10,6 +10,7 @@ const work = ['monthly-task', '从待办直达处理', '点「去处理」会打
 const selection = monthly([choose, work, ['monthly-overview-help', '先检查项目范围', '当前没有可选的授权项目时，请换月或刷新。也可打开本页教程查看下一步需要什么条件。']])
 
 const budgetDone = ['monthly-budget-directory', '检查预算版本状态', '待财务审核时等财务处理；已退回时先看原因。冻结版可作为后续修订或月底核对依据。具体操作见本页教程。']
+const budgetSubmitPending = ['monthly-budget-directory', '核对预算草稿与提交状态', '当前没有可提交的草稿。先检查预算版本，补齐金额和说明并保存草稿，再提交财务审核。具体操作见本页教程。']
 const finalDone = ['monthly-final-directory', '核对当月决算状态', '打开教程查看待处理项和完成条件。只有月份已结束、冻结预算齐备并处理完阻塞项，才可提交或审核。']
 const alertDone = ['monthly-alert-directory', '查看预警状态', '核对预算毛利和警戒线；按显示的现有状态跟进。没有预警或不能处理时，可换月查询并查看本页教程。']
 
@@ -24,7 +25,7 @@ export function guideSteps(account) {
     monthly([month, unavailable]),
     selection,
     monthly([['monthly-budget-note', '编制并保存预算草稿', '带入已有草稿、退回版或冻结明细。新预算只预列月份；按月填五类收支（元）和说明，再点「保存预算草稿」。'], budgetDone, unavailable], 'budget'),
-    monthly([['monthly-budget-submit', '复核草稿后提交财务', '确认金额和说明已保存，再点「提交财务审核」。应看到「待财务审核」；若退回，按原因修改后再保存、提交。'], budgetDone, unavailable], 'budget'),
+    monthly([['monthly-budget-submit', '复核草稿后提交财务', '确认金额和说明已保存，再点「提交财务审核」。应看到「待财务审核」；若退回，按原因修改后再保存、提交。'], budgetSubmitPending, unavailable], 'budget'),
     monthly([['monthly-final-note', '说明实际与预算差额', '月底按预算实际对照核算，填差额、原因和依据。点「提交差额原因」后应看到「待财务审核」；退回或依据变化时复核并重提。'], finalDone, unavailable], 'final'),
     monthly([['monthly-alert-note', '提交负责人反馈', '核对本月预算毛利与警戒线，填原因、应对措施和沟通安排。提交后可在「反馈与沟通记录」回查。'], alertDone, unavailable], 'alert'),
     { page: '/', targets: [home] },

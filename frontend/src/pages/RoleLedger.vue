@@ -86,6 +86,7 @@ defineExpose({ hasUnsavedChanges: () => actionDirty.value || entityDirty.value |
 const role = computed(() => props.account.role)
 const admin = computed(() => props.account.superuser || role.value === 'admin')
 const canAccount = computed(() => ['finance', 'admin'].includes(role.value))
+const canReviewEntries = computed(() => ['lead', 'resource', 'admin'].includes(role.value))
 const section = computed(() => props.route.page)
 const allowedReportKinds = computed(() => reportKinds.filter(([key]) => props.account.reports?.includes(key)))
 const cash = value => value == null || value === '' ? '—' : money(value)
@@ -199,7 +200,7 @@ const currentHelp = computed(() => {
   if (section.value === 'projects' && admin.value) return [...pageHelp.projects, ...pageHelp.newProject]
   if (section.value === 'budgets' && ['lead', 'admin'].includes(role.value)) return [...pageHelp.budgets, ...pageHelp.totalBudget]
   if (section.value === 'timesheets') return [...pageHelp.timesheets,
-    ...(['lead', 'resource', 'admin'].includes(role.value) ? pageHelp.reviewEntry : []),
+    ...(canReviewEntries.value ? pageHelp.reviewEntry : []),
     ...(canAccount.value ? pageHelp.postEntry : [])]
   if (section.value === 'organization') return organizationHelp(selectedTab.value[0], selectedTab.value[1], canEditTab.value)
   if (section.value === 'costs') return pageHelp.costs.slice(0, 1)
@@ -209,10 +210,22 @@ const currentHelp = computed(() => {
 })
 
 const tutorialTitle = computed(() => section.value === 'organization' ? selectedTab.value[1] : props.route.label)
+const timesheetAnchors = computed(() => {
+  const anchors = [
+    '[data-tutorial=new-entry], [data-guide=entry-status]',
+    '[data-tutorial=new-entry]',
+    '[data-tutorial=new-entry]',
+    '[data-tutorial=new-entry]',
+    '[data-guide=entry-status]',
+  ]
+  if (canReviewEntries.value) anchors.push('[data-tutorial=entry-review]', '[data-tutorial=entry-review]')
+  if (canAccount.value) anchors.push('[data-guide=entry-status]')
+  return anchors
+})
 const tutorialAnchors = computed(() => ({
   projects: ['[data-guide=project-search]', '[data-tutorial=new-project]', '[data-tutorial=new-project]', '[data-guide=project-search]'],
   budgets: ['[data-tutorial=budget-status]', '[data-tutorial=budget-history], [data-tutorial=budget-status]', '[data-tutorial=total-budget]'],
-  timesheets: ['[data-tutorial=new-entry], [data-guide=entry-status]', '[data-tutorial=new-entry]', '[data-guide=entry-status]', '[data-guide=entry-status]'],
+  timesheets: timesheetAnchors.value,
   costs: ['[data-guide=cost-filter]'],
   reports: ['.report-filters select', '[data-guide=report-apply]', '[data-tutorial=report-export], .report-panel .table-scroll'],
   organization: ['[data-guide=org-tab][aria-pressed=true]', '[data-tutorial=org-search]', canEditTab.value ? '[data-tutorial=org-new]' : '[data-tutorial=org-search]'],
@@ -501,10 +514,12 @@ const actionHelpSteps = computed(() => ({
 const actionHelpAnchors = computed(() => ({
   entry: ['[data-tutorial=action-day]', '[data-tutorial=action-description]'],
   revise: ['[data-tutorial=action-day]', '[data-tutorial=action-description]'],
-  allocate: ['[data-tutorial=action-department_id]', '[data-tutorial=action-method]'],
-  review: ['[data-tutorial=action-decision]'], budget: ['[data-tutorial=action-amount]'],
+  allocate: ['[data-tutorial=action-department_id]', '[data-tutorial=action-method], [data-tutorial=action-submit]'],
+  review: ['[data-tutorial=action-decision]', '[data-tutorial=action-review-policy], [data-tutorial=action-decision]'],
+  post: ['[data-tutorial=action-submit]'], budget: ['[data-tutorial=action-amount]'],
   'revise-budget': ['[data-tutorial=action-amount]'], 'edit-budget': ['[data-tutorial=action-amount]'],
-  'final-draft': ['[data-tutorial=action-note]'],
+  'final-draft': ['[data-tutorial=action-note]', '[data-tutorial=action-submit]'],
+  close: ['[data-tutorial=action-close-summary]', '[data-tutorial=action-submit]'],
 })[current.value?.action])
 
 const actionTitle = action => ({ budget: '编制预算版本', 'edit-budget': '编辑预算草稿', 'revise-budget': '从历史版本修订预算', 'final-draft': '预填写项目决算', freeze: '冻结预算版本', 'return-budget': '退回预算版本', entry: '填报工时与费用',
@@ -1091,7 +1106,7 @@ watch([() => props.active, () => props.refresh], async ([active], previous) => {
           <td><span class="status" :data-status="row.projectReview">{{ row.projectReview }}</span></td><td><span v-if="row.resourceReviewRequired" class="status" :data-status="row.resourceReview">{{ row.resourceReview }}</span><span v-else class="status" data-status="无需复核">无需部门复核</span></td>
           <td><span class="status" :data-status="row.posted ? '已入账' : '待处理'">{{ row.posted ? '已入账' : '待处理' }}</span></td><td class="row-actions">
             <button v-if="row.edit" class="button" @click="openAction('revise', row)"><Pencil :size="14" />重提</button>
-            <button v-if="row.reviewLines?.length" class="button" @click="openAction('review', row)"><ClipboardCheck :size="14" />审核</button>
+            <button v-if="row.reviewLines?.length" class="button" data-tutorial="entry-review" @click="openAction('review', row)"><ClipboardCheck :size="14" />审核</button>
             <button v-if="row.coordinate" class="button" @click="openAction('coordinate', row)">协调</button>
             <button v-if="row.post" class="button" @click="openAction('post', row)">入账</button>
             <button v-if="row.confirmOwnership" class="button" @click="openAction('confirm-entry', row)">确认归属</button>
@@ -1284,6 +1299,7 @@ watch([() => props.active, () => props.refresh], async ([active], previous) => {
       {{ current.action === 'allocate' ? '分摊单号' : '记录编号' }} · {{ current.action === 'allocate' && current.row ? current.row.reference : current.action === 'allocate' ? '系统自动生成（升序发放）' : '系统自动生成' }}
     </p>
     <PageHelp v-if="actionHelpSteps" :title="actionTitle(current.action)" :active="active" :steps="actionHelpSteps" :anchors="actionHelpAnchors" />
+    <p v-if="current.action === 'review'" class="field-hint" data-tutorial="action-review-policy">员工发生日主部门与项目主责部门相同时，只需项目负责人一次审核；跨部门时由项目线和主部门负责人并行复核，两条线完成后由财务入账。</p>
     <form class="role-form"
       @input="actionDirty = true" @change="actionDirty = true" @submit.prevent="runAction(current.action, current.row)">
       <label v-if="['budget', 'entry'].includes(current.action)">项目<select v-model="values.project" required @change="values.expense_category = ''"><option v-for="item in projectRows.filter(x => current.action === 'budget' ? x.canBudget : x.canEnter)" :key="item.id" :value="item.id">{{ item.code }} {{ item.name }}</option></select></label>
@@ -1296,7 +1312,7 @@ watch([() => props.active, () => props.refresh], async ([active], previous) => {
         </select></label>
         <p v-if="values.budget && current.frozenBudgets?.some(budget => budget.id === values.budget && !budget.current)">可保存历史版本作为预填依据。最终确认前需改用当前冻结基线并重新保存。</p>
       </template>
-      <p v-if="current.action === 'close'">最终确认将固化已保存的预填写快照并锁定项目财务记录。</p>
+      <p v-if="current.action === 'close'" data-tutorial="action-close-summary">最终确认将固化已保存的预填写快照并锁定项目财务记录。</p>
       <p v-if="current.action === 'confirm-entry'">根据 {{ current.row.author }} 在 {{ current.row.day }} 的有效任职确认主部门。</p>
       <p v-if="catalogLoading && ['entry', 'revise'].includes(current.action)" role="status">正在读取项目阶段、任务和费用类别…</p>
       <div v-if="['entry', 'revise'].includes(current.action) && (entryQuota || entryQuotaLoading || entryQuotaError)" class="entry-quota" aria-live="polite">
@@ -1343,7 +1359,7 @@ watch([() => props.active, () => props.refresh], async ([active], previous) => {
       </fieldset>
       <p v-if="dialogError" class="role-error" role="alert">{{ dialogError }}</p>
       <div class="dialog-actions"><button class="button" type="button" :disabled="saving" @click="closeAction">取消</button>
-        <button class="button primary" type="submit" :disabled="saving || (current.action === 'final-draft' && (!current.canSaveDraft || !values.budget)) || (['entry', 'revise'].includes(current.action) && (catalogLoading || !entryCatalog || entryQuotaExceeded || entryQuotaLoading))">{{ saving ? '处理中…' : ['freeze', 'close', 'post', 'allocate', 'confirm-entry'].includes(current.action) ? '确认执行' : '保存' }}</button></div>
+        <button class="button primary" type="submit" data-tutorial="action-submit" :disabled="saving || (current.action === 'final-draft' && (!current.canSaveDraft || !values.budget)) || (['entry', 'revise'].includes(current.action) && (catalogLoading || !entryCatalog || entryQuotaExceeded || entryQuotaLoading))">{{ saving ? '处理中…' : ['freeze', 'close', 'post', 'allocate', 'confirm-entry'].includes(current.action) ? '确认执行' : '保存' }}</button></div>
     </form></template>
   </dialog>
 
