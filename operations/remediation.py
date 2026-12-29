@@ -190,8 +190,6 @@ def materialize_annual_baselines(actor, apply=False):
         budget = project.budgets.filter(frozen=True).order_by("-pk").first()
         if budget is None or budget.lines.exists():
             continue
-        if hasattr(project, "final_account"):
-            continue
         months = monthly.annual_budget_months(project, budget)
         results.append({"project": project.pk, "code": project.code, "budget": budget.pk,
                         "months": len(months), "amount": str(budget.amount)})
