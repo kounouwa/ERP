@@ -263,7 +263,10 @@ class FinanceWorkspaceTest(TestCase):
         self.action(Role.RESOURCE, "review", id=old_id, decision="approved")
         self.action(Role.RESOURCE, "review", 403, id=new_id, decision="approved")
         self.action("new_department", "review", 403, id=old_id, decision="approved")
-        self.action("new_department", "review", id=new_id, decision="approved")
+        # The transferred employee now shares the project's owning department, so
+        # the project-line approval is the single department review; the old
+        # cross-department entry still requires both lines.
+        self.action("new_department", "review", 403, id=new_id, decision="approved")
         StaffRate.objects.create(user=self.member, company=self.company, starts_on=before,
                                   hourly_rate="80.0000", created_by=self.users[Role.FINANCE])
         for entry in (old_id, new_id):

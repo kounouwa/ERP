@@ -284,6 +284,7 @@ def review_lines(entry, user, profile, prior_reviews, delegate_enabled=None):
         lines.append("project_review")
     department_profile = profile_for(user) if profile.role == ADMIN_ROLE else profile
     if (entry.resource_review == Review.PENDING and entry.ownership_confirmed
+            and requires_resource_review(entry)
             and entry.department_at_occurrence_id in review_departments(department_profile)):
         lines.append("resource_review")
     return lines
@@ -303,8 +304,38 @@ def entry_review_logs(entries):
     return logs
 
 
+def requires_resource_review(entry):
+    """The project lead is the single approver when the work stays in the owning department.
+
+    Cross-department work keeps the department cost-pool review as a second, parallel
+    approval. Legacy unowned rows and rows explicitly returned by a department reviewer
+    remain on the two-line path so a previously raised return cannot be bypassed.
+    """
+    if entry.resource_review == Review.RETURNED:
+        return True
+    if not (entry.ownership_confirmed and entry.department_at_occurrence_id
+            and entry.project.owner_department_id and entry.project.ownership_confirmed):
+        return True
+    return entry.department_at_occurrence_id != entry.project.owner_department_id
+
+
+def approvals_complete(project_review, resource_review, ownership_confirmed, department_id, owner_department_id,
+                       project_ownership_confirmed=True):
+    if project_review != Review.APPROVED:
+        return False
+    resource_required = (
+        resource_review == Review.RETURNED or not (
+            ownership_confirmed and department_id and owner_department_id and project_ownership_confirmed
+            and department_id == owner_department_id
+        )
+    )
+    return resource_review == Review.APPROVED if resource_required else True
+
+
 def approved(entry):
-    return entry.project_review == entry.resource_review == Review.APPROVED
+    return approvals_complete(entry.project_review, entry.resource_review, entry.ownership_confirmed,
+                              entry.department_at_occurrence_id, entry.project.owner_department_id,
+                              entry.project.ownership_confirmed)
 
 
 def money(value):
@@ -363,4 +394,3 @@ def can_publish_project_actual(profile, total, contributors):
     if profile.role != Role.LEAD or allows_person_amounts(profile):
         return True
     return total == 0 or contributors > 1
-

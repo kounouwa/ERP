@@ -35,7 +35,7 @@ from .services import (
     money, project_roles, projects_for,
     entry_day_total, entry_day_totals, entry_minutes, project_delegate_review_enabled, restricted_labor_projects,
     restricts_labor_hours,
-    review_departments, review_lines, scope_company, totals,
+    requires_resource_review, review_departments, review_lines, scope_company, totals,
     visible_rates,
 )
 from .business_numbers import ORGANIZATION_NUMBERS, ORG_SERIES, SERIES
@@ -175,6 +175,7 @@ def entry_data(entry, user, profile, logs, delegate_enabled=None, day_minutes=No
     can_view_expense = entry.author_id == user.pk or allows_person_amounts(profile)
     hide_hours = entry.posted and restricts_labor_hours(profile)
     minutes = entry_minutes(entry.minutes, entry.imported_hours)
+    resource_required = requires_resource_review(entry)
     return {
         "id": entry.pk, "project": entry.project_id, "projectCode": entry.project.code,
         "authorId": entry.author_id,
@@ -192,6 +193,8 @@ def entry_data(entry, user, profile, logs, delegate_enabled=None, day_minutes=No
         "expense": entry.expense if can_view_expense else None,
         "expenseCategory": entry.expense_category, "resourceNote": entry.resource_note,
         "projectReview": entry.get_project_review_display(), "resourceReview": entry.get_resource_review_display(),
+        "resourceReviewRequired": resource_required,
+        "singleDepartmentReview": not resource_required,
         "posted": entry.posted, "reviewLines": lines,
         "reviewNotes": history, "edit": editable,
         "withdrawn": entry.withdrawn, "withdrawReason": entry.withdraw_reason,
@@ -268,6 +271,66 @@ def entry_quota(request, profile):
         "remainingMinutes": max(limit - used, 0), "overMinutes": max(used - limit, 0),
         "overLimit": used > limit, "entries": rows,
         "rate": rate_data, "rateError": rate_error,
+    })
+
+
+@business_view("GET")
+def workbench(request, profile):
+    """Compact role workbench counts plus today's and this month's personal time."""
+    user = request.user
+    today = timezone.localdate()
+    month_start = today.replace(day=1)
+    month_end = (month_start.replace(year=month_start.year + 1, month=1, day=1)
+                 if month_start.month == 12
+                 else month_start.replace(month=month_start.month + 1, day=1))
+    pending_entries = list(
+        entries_for(user, profile).filter(posted=False, withdrawn=False)
+        .select_related("project", "author", "department_at_occurrence").order_by("pk"))
+    logs = entry_review_logs(pending_entries)
+    delegate_enabled = project_delegate_review_enabled()
+    project_reviews = resource_reviews = 0
+    for entry in pending_entries:
+        lines = review_lines(entry, user, profile,
+                             logs.get(f"entry:{entry.pk}", ([], []))[1], delegate_enabled)
+        project_reviews += "project_review" in lines
+        resource_reviews += "resource_review" in lines
+    returned_entries = sum(1 for entry in pending_entries
+                           if entry.author_id == user.pk and Review.RETURNED in (entry.project_review, entry.resource_review))
+    my_open_entries = sum(1 for entry in pending_entries if entry.author_id == user.pk)
+    to_post = 0
+    if profile.role in (Role.FINANCE, ADMIN_ROLE):
+        to_post = sum(1 for entry in pending_entries if entry.ownership_confirmed and approved(entry))
+    month_rows = Entry.objects.filter(author=user, withdrawn=False, day__gte=month_start, day__lt=month_end)
+    month_minutes = sum((entry_minutes(minutes, imported) for minutes, imported in
+                         month_rows.values_list("minutes", "imported_hours")), Decimal(0))
+    pending_forecast_reviews = 0
+    if profile.role in forecasts.REVIEW_ROLES:
+        pending_forecast_reviews = forecasts.scoped_snapshots(user, profile).filter(
+            project__archived=False, review__isnull=True,
+            review_status=CompletionForecast.REVIEW_DRAFT).count()
+    pending_allocations = 0
+    if profile.role in (Role.FINANCE, ADMIN_ROLE):
+        batches = Allocation.objects.filter(status="pending")
+        if profile.role != ADMIN_ROLE:
+            batches = batches.filter(Q(company_id=scope_company(profile)) | Q(company__isnull=True)) \
+                if scope_company(profile) else batches.none()
+        pending_allocations = batches.count()
+    assigned_projects = projects_for(user, profile).filter(archived=False).count()
+    limit = daily_minutes_limit()
+    used_today = entry_day_total(user.pk, today)
+    return JsonResponse({
+        "role": profile.role, "month": month_start.isoformat()[:7],
+        "daily": {"limitMinutes": limit, "usedMinutes": int(used_today),
+                  "remainingMinutes": max(limit - int(used_today), 0)},
+        "counts": {
+            "pendingProjectReviews": project_reviews,
+            "pendingResourceReviews": resource_reviews,
+            "returnedEntries": returned_entries, "myOpenEntries": my_open_entries,
+            "toPost": to_post, "pendingForecastReviews": pending_forecast_reviews,
+            "pendingAllocations": pending_allocations,
+            "assignedProjects": assigned_projects,
+            "myMonthHours": format(month_minutes / 60, ".2f"),
+        },
     })
 
 

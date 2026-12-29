@@ -116,8 +116,9 @@ class MonthlyWorkbenchTest(TestCase):
             item = self.input(day + timedelta(days=offset))
             submitted.append(item)
             self.existing('lead', 'review', 200, id=item, decision='approved')
-            self.existing('finance', 'post', 409, id=item)
-            self.existing('resource', 'review', 200, id=item, decision='approved')
+            # Same-department work is single-line: the owning department's project
+            # lead completes review, so the department queue must not add a second approval.
+            self.existing('resource', 'review', 403, id=item, decision='approved')
         before = self.get('lead')['comparison']
         self.assertTrue(before['blocked'])
         self.assertEqual(before['counts']['readyToPost'], 5)
@@ -189,7 +190,7 @@ class MonthlyWorkbenchTest(TestCase):
         day = self.month + timedelta(days=7)
         item = self.input(day)
         self.existing('lead', 'review', 200, id=item, decision='approved')
-        self.existing('resource', 'review', 200, id=item, decision='approved')
+        self.existing('resource', 'review', 403, id=item, decision='approved')
         self.existing('finance', 'post', 200, id=item)
         profile = self.accounts['lead'].erp_profile
         profile.can_view_person_amounts = False

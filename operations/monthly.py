@@ -11,7 +11,7 @@ from .allocation import pending_for
 from .models import (BudgetLine, FinancialVersion, MarginAlertReview, ProjectAssignment,
                      RevenueCorrection, RevenueEvidence, RevenueRecognition, Review, Role, SystemParameter)
 from .services import (ADMIN_ROLE, allows_person_amounts, assigned_projects, financial_projects,
-                       restricted_labor_projects)
+                       approvals_complete, restricted_labor_projects)
 from .versions import latest, record
 
 ROLES = (Role.LEAD, Role.FINANCE, Role.MANAGEMENT, ADMIN_ROLE)
@@ -286,8 +286,12 @@ def month_actual(project, profile, month):
                     'undatedCosts': undated, 'pendingRevenue': pending_revenue}
     counts = {'pendingAllocations': len(allocations), 'pendingEntries': len(pending), 'pendingRevenue': len(pending_revenue), 'undated': len(undated),
               'costRecords': len(costs), 'revenueRecords': len(income) + len(corrections),
-              'readyToPost': sum(project_review == resource_review == Review.APPROVED and confirmed
-                                 for _, project_review, resource_review, confirmed in pending)}
+              'readyToPost': sum(approvals_complete(project_review, resource_review, confirmed, department_id,
+                                                     project.owner_department_id, project.ownership_confirmed)
+                                 for _, project_review, resource_review, confirmed, department_id in
+                                 project.entries.filter(day__range=(month, end), posted=False, withdrawn=False)
+                                 .values_list('id', 'project_review', 'resource_review',
+                                              'ownership_confirmed', 'department_at_occurrence_id'))}
     return actual, evidence_ids, counts
 
 

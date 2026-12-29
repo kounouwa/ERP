@@ -1088,7 +1088,7 @@ watch([() => props.active, () => props.refresh], async ([active], previous) => {
         <tbody><tr v-for="row in visibleEntries" :key="row.id">
           <td class="code">{{ row.projectCode }}</td><td>{{ row.author }}</td><td>{{ row.day }}</td><td>{{ row.stage }} / {{ row.task }}</td><td class="text-cell">{{ row.description }}</td>
           <td>{{ row.department || '—' }} <span v-if="!row.ownershipConfirmed" class="status" data-status="归属待确认">待确认</span></td><td class="numeric">{{ row.hours ?? '—' }} <span v-if="row.overDailyLimit" class="status" data-status="超限">当日超限 {{ row.dayExcess ?? (row.dayMinutes / 60 - row.dayLimit / 60).toFixed(2) }} 小时</span></td><td class="numeric">{{ cash(row.laborCost) }}</td><td class="numeric">{{ cash(row.expense) }}</td>
-          <td><span class="status" :data-status="row.projectReview">{{ row.projectReview }}</span></td><td><span class="status" :data-status="row.resourceReview">{{ row.resourceReview }}</span></td>
+          <td><span class="status" :data-status="row.projectReview">{{ row.projectReview }}</span></td><td><span v-if="row.resourceReviewRequired" class="status" :data-status="row.resourceReview">{{ row.resourceReview }}</span><span v-else class="status" data-status="无需复核">无需部门复核</span></td>
           <td><span class="status" :data-status="row.posted ? '已入账' : '待处理'">{{ row.posted ? '已入账' : '待处理' }}</span></td><td class="row-actions">
             <button v-if="row.edit" class="button" @click="openAction('revise', row)"><Pencil :size="14" />重提</button>
             <button v-if="row.reviewLines?.length" class="button" @click="openAction('review', row)"><ClipboardCheck :size="14" />审核</button>

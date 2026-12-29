@@ -120,6 +120,30 @@ class DefectRemediationTest(TestCase):
         self.assertEqual(
             sum(entry.minutes for entry in Entry.objects.filter(author=self.member, day=self.today)), 1440)
 
+    def test_same_department_single_review_and_role_workbench_counts(self):
+        created = self.entry(project=self.project, minutes=60)
+        ledger = self.clients[Role.FINANCE].get("/api/erp/ledger/?page=timesheets").json()
+        row = next(item for item in ledger["entries"] if item["id"] == created["id"])
+        self.assertFalse(row["resourceReviewRequired"])
+        self.assertTrue(row["singleDepartmentReview"])
+        member_board = self.clients[Role.MEMBER].get("/api/erp/workbench/").json()
+        self.assertEqual(member_board["daily"]["usedMinutes"], 60)
+        self.assertGreaterEqual(member_board["counts"]["myOpenEntries"], 1)
+        lead_board = self.clients[Role.LEAD].get("/api/erp/workbench/").json()
+        self.assertGreaterEqual(lead_board["counts"]["pendingProjectReviews"], 1)
+        self.assertEqual(lead_board["counts"]["pendingResourceReviews"], 0)
+        self.action(Role.LEAD, "review", project=self.project, id=created["id"], decision="approved")
+        finance_board = self.clients[Role.FINANCE].get("/api/erp/workbench/").json()
+        self.assertGreaterEqual(finance_board["counts"]["toPost"], 1)
+        self.action(Role.FINANCE, "post", id=created["id"], project=self.project)
+        self.assertTrue(Cost.objects.filter(entry_id=created["id"], kind="labor").exists())
+        posted_board = self.clients[Role.FINANCE].get("/api/erp/workbench/").json()
+        self.assertLess(posted_board["counts"]["toPost"], finance_board["counts"]["toPost"])
+        for role in Role:
+            board = self.clients[role].get("/api/erp/workbench/")
+            self.assertEqual(board.status_code, 200, role)
+            self.assertIn("counts", board.json())
+
     def test_daily_limit_is_configurable_and_review_and_post_are_blocked(self):
         SystemParameter.objects.create(key="entry_daily_minutes_limit", label="日上限", value=600)
         self.action(Role.MEMBER, "entry", project=self.project, day=self.today.isoformat(), stage="开发",

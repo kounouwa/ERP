@@ -468,6 +468,17 @@ dd { margin: 0; overflow-wrap: anywhere; }
 .dashboard-category-list li > span { display: flex; align-items: center; gap: 7px; }
 .dashboard-category-list i { display: inline-block; width: 10px; height: 10px; flex: none; border-radius: 50%; }
 .dashboard-category-list small { color: var(--muted); text-align: right; }
+.role-workbench { margin-block: 12px; }
+.role-workbench .section-heading { align-items: flex-start; }
+.role-workbench-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(205px, 100%), 1fr)); gap: 10px; }
+.role-work-card { display: grid; gap: 5px; padding: 12px 14px; min-width: 0; border: 1px solid var(--line); border-left: 3px solid #b8c9d9; border-radius: 6px; background: #fff; color: inherit; text-decoration: none; }
+.role-work-card:hover { border-color: #8db5d6; border-left-color: var(--blue); background: #f7fbff; }
+.role-work-card.is-primary { border-left-color: var(--blue); background: #f4f9fe; }
+.role-work-card.is-warn { border-left-color: #c9932f; background: #fffbf2; }
+.role-work-label { color: var(--muted); font-size: 13px; }
+.role-work-card strong { font-size: 21px; line-height: 1.25; overflow-wrap: anywhere; }
+.role-work-card strong small { margin-left: 4px; color: var(--muted); font-size: 12px; font-weight: 500; }
+.role-work-note { color: var(--muted); font-size: 12px; line-height: 1.5; }
 .dashboard-table { margin-top: 12px; }
 .dashboard-table .section-heading { padding-bottom: 10px; }
 .forecast-panel { margin-block: 12px; }

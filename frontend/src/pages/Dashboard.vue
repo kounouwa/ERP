@@ -7,10 +7,14 @@ import ForecastPanel from './ForecastPanel.vue'
 import RevenuePanel from './RevenuePanel.vue'
 import MonthlyTasks from './MonthlyTasks.vue'
 import DeliveryWorkbench from '../components/DeliveryWorkbench.vue'
+import RoleWorkbench from '../components/RoleWorkbench.vue'
 const props=defineProps({account:Object,data:Object,active:Boolean,refresh:Number,search:String}),today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai'}).format(new Date()),d=today()
 const filters=ref({project:'',year:d.slice(0,4),month:d.slice(5,7)}),report=ref(null),loading=ref(false),error=ref(''),options=ref([]);let seq=0
 const canRead=computed(()=>props.account.role!=='management'&&props.account.reports?.includes('project')),rows=computed(()=>report.value?.rows||[]),totals=computed(()=>report.value?.totals||{})
 const canForecast=computed(()=>['lead','finance','admin'].includes(props.account.role))
+const role=computed(()=>props.account.role)
+const showFinanceOverview=computed(()=>!['member','resource'].includes(role.value))
+const showDeliveryWorkbench=computed(()=>!['finance','management','admin'].includes(role.value))
 const projects=computed(()=>{const m=new Map((props.data?.projects||[]).map(x=>[String(x.id),x]));return rows.value.map(x=>Object.assign({},m.get(String(x.id)),x))}),period=computed(()=>filters.value.year+'年'+(filters.value.month?Number(filters.value.month)+'月':'全年'))
 const cats=computed(()=>[['labor','直接人工'],['expense','直接费用'],['allocated','间接分摊']].map(([key,label])=>({key,label,value:totals.value[key]})).filter(x=>x.value!=null)),sum=computed(()=>cats.value.reduce((a,x)=>a+Number(x.value),0)),pct=x=>sum.value?Number(x.value)/sum.value*100:0
 const pie=computed(()=>{let a=0;const colors=['#3178b7','#e0a440','#59a58d'];const parts=cats.value.map((x,i)=>{const b=a+pct(x),s=colors[i]+' '+a+'% '+b+'%';a=b;return s});return{background:sum.value?'conic-gradient('+parts.join(',')+')':'#e9edf2'}})
@@ -19,10 +23,11 @@ watch(()=>[filters.value.project,filters.value.year,filters.value.month,canRead.
 function quick(month){const x=today();filters.value.year=x.slice(0,4);filters.value.month=month?x.slice(5,7):''}
 </script>
 <template>
-<DeliveryWorkbench :account="account" :active="active" />
-<div class="unified-finance-block">
-<div class="unified-finance-heading"><h2>经营与财务概览</h2><p>预算执行、成本构成、预计完工与收入确认等财务视图集中在这里，与个人研发工作台共用首页。</p></div>
 <h1 class="sr-only">{{ homeLabel }}</h1>
+<RoleWorkbench :account="account" :data="data" :active="active" :refresh="refresh" />
+<DeliveryWorkbench v-if="showDeliveryWorkbench" :account="account" :active="active" />
+<div v-if="showFinanceOverview" class="unified-finance-block">
+<div class="unified-finance-heading"><h2>经营与财务概览</h2><p>预算执行、成本构成、预计完工与收入确认等财务视图集中在这里，与个人研发工作台共用首页。</p></div>
 <MonthlyTasks :account="account" :active="active" :refresh="refresh" compact />
 <section v-if="account.role!=='management'" class="surface dashboard-filter-panel"><h2>预算与成本范围</h2><PageHelp title="首页预算与成本" :active="active" :steps="['用项目和年、月筛选授权范围。系统按期末适用冻结版本显示预算，并汇总期内已入账的成本。','从首页待办进入可用的月度或投入工作，核对详情可打开授权报表。筛选只改变查看范围。']" :anchors="['[data-tutorial=dashboard-period]', '[data-guide=home-monthly], [data-tutorial=dashboard-period]']" /><p>当前范围 {{ period }}</p><div class="dashboard-filters"><label>项目<select v-model="filters.project" :disabled="!canRead||!report"><option value="">全部授权项目</option><option v-for="[id,code,name] in options" :key="id" :value="String(id)">{{ code }} · {{ name }}</option></select></label><label>年份<input data-tutorial="dashboard-period" v-model="filters.year" type="number" min="1900" max="9999"></label><label>月份<select v-model="filters.month"><option value="">全年</option><option v-for="m in 12" :key="m" :value="String(m).padStart(2,'0')">{{ m }}月</option></select></label><button class="button" @click="quick(true)">本月</button><button class="button" @click="quick(false)">本年</button></div><p class="quiet">预算为期间末适用完整冻结版本金额，成本为期间已入账金额。</p></section>
 <p v-if="account.role!=='management'&&loading" role="status">正在更新…</p><p v-if="account.role!=='management'&&error" role="alert">{{ error }}</p><p v-if="account.role!=='management'&&!canRead">当前角色没有项目金额报表权限。</p>

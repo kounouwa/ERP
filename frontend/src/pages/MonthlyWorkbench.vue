@@ -7,6 +7,7 @@ import { monthlyHelp, terms } from '../business-help'
 import PageHelp from '../PageHelp.vue'
 import MonthlyTasks from './MonthlyTasks.vue'
 import MonthlyBudgetYear from './MonthlyBudgetYear.vue'
+import ForecastHistory from './ForecastHistory.vue'
 
 const props = defineProps({ account: Object, route: Object, active: Boolean, refresh: Number })
 const query = computed(() => new URLSearchParams(props.route.search))
@@ -14,7 +15,8 @@ const currentMonth = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Sh
 const project = computed(() => query.value.get('project') || '')
 const month = computed(() => query.value.get('month') || currentMonth())
 const management = computed(() => props.account.role === 'management')
-const section = computed(() => management.value ? 'alert' : ['budget', 'final', 'alert'].includes(query.value.get('section')) ? query.value.get('section') : 'budget')
+const section = computed(() => management.value ? 'alert' : ['close', 'budget', 'final', 'alert'].includes(query.value.get('section')) ? query.value.get('section') : 'close')
+const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' }).format(new Date())
 const options = ref([])
 const data = ref(null)
 const rows = ref([])
@@ -81,7 +83,7 @@ function navigate(event, targetProject, targetMonth) {
   link.remove()
 }
 
-const tabs = [['budget', '预算编制'], ['final', '月度决算'], ['alert', '毛利预警']]
+const tabs = [['close', '成本闭环'], ['budget', '预算编制'], ['final', '月度决算'], ['alert', '毛利预警']]
 function confirmLeave(event) {
   if (dirty.value && !window.confirm('切换后会丢失当前尚未保存的输入。继续切换？')) event.preventDefault()
 }
@@ -198,6 +200,7 @@ function variance(key) {
     <div class="monthly-help-bar">
       <a class="button page-help-trigger monthly-flow-link" href="/guide/#monthly-project-flow">月度项目工作完整流程</a>
       <PageHelp :active="active" :title="management ? '预警待办与筛选' : '月度待办与筛选'" :steps="data ? monthlyHelp.choose : overviewHelp" :anchors="['[data-guide=monthly-month]']" target="monthly-overview-help" />
+      <PageHelp v-if="!management && section === 'close'" :active="active" title="月度成本闭环" :steps="monthlyHelp.close" :anchors="['[data-tutorial=monthly-close-tab], [data-guide=monthly-month]']" target="monthly-close-help" />
       <PageHelp v-if="!management" :active="active" title="月度预算" :steps="account.role === 'finance' ? monthlyHelp.financeBudget : monthlyHelp.leadBudget" :terms="[terms.frozen, terms.margin]" :anchors="['[data-guide=monthly-project], [data-guide=monthly-month]', '[data-guide=monthly-budget-amount], [data-guide=monthly-budget-year], [data-guide=monthly-budget-freeze], [data-tutorial=monthly-budget-tab]', '[data-tutorial=monthly-budget-save], [data-tutorial=monthly-budget-tab]']" related="/guide/#monthly-project-flow" target="monthly-budget-directory" />
       <PageHelp v-if="!management" :active="active" title="月度决算" :steps="account.role === 'lead' ? monthlyHelp.leadFinal : monthlyHelp.financeFinal" :terms="[terms.final, terms.actual, terms.allocation]" :anchors="['[data-tutorial=monthly-final-tab], [data-guide=monthly-month]', '[data-guide=monthly-final-note], [data-tutorial=monthly-final-tab]']" related="/guide/#monthly-project-flow" target="monthly-final-directory" />
       <PageHelp :active="active" title="毛利预警" :steps="management ? monthlyHelp.managementAlert : account.role === 'lead' ? monthlyHelp.leadAlert : ['核对冻结预算毛利与警戒线。在授权范围内查看负责人反馈及沟通记录。']" :terms="[terms.margin, terms.alert]" :anchors="['[data-guide=monthly-alert-note], [data-guide=monthly-alert-history], [data-tutorial=monthly-alert-tab], [data-guide=monthly-month]', '[data-guide=monthly-alert-note], [data-guide=monthly-alert-history]']" target="monthly-alert-directory" />
@@ -230,7 +233,13 @@ function variance(key) {
         <a v-for="[key, label] in tabs" :key="key" :data-tutorial="'monthly-' + key + '-tab'" :href="href(project, section === 'budget' ? budgetMonth : month, key)" :aria-current="section === key ? 'page' : undefined" @click="confirmLeave">{{ label }}</a>
       </nav>
 
-      <section v-if="section === 'budget'" class="surface ledger-panel monthly-panel annual-budget-panel">
+      <section v-if="section === 'close'" class="surface ledger-panel monthly-panel monthly-close-intro">
+        <div class="section-heading"><div><h2>{{ month }} 月度成本确认单</h2><p>预算基线 → 滚动预测（EAC）→ 月度决算，在同一页完成；仍可切换到只看预算或只看决算。</p></div>
+          <div class="dialog-actions"><a :href="href(project, month, 'budget')" class="button" @click="confirmLeave">只看预算</a><a :href="href(project, month, 'final')" class="button" @click="confirmLeave">只看决算</a></div></div>
+        <ol class="monthly-steps"><li>核对预算基线与待处理记录</li><li>更新剩余工作估算并提交财务复核</li><li>填写差额原因并提交月结</li></ol>
+        <p class="quiet">本页不改变成本口径：预算仍是基线，EAC 是滚动预测，月度决算确认当月实际与预算差异。</p>
+      </section>
+      <section v-if="['budget', 'close'].includes(section)" class="surface ledger-panel monthly-panel annual-budget-panel">
         <div class="section-heading annual-budget-heading">
           <div><h2>全年收支预算</h2><p>{{ budgetStatus }} · {{ visibleBudget ? 'B-' + visibleBudget.id : '预算版本保存后生成' }}</p></div>
           <a v-if="final" :href="href(project, budgetMonth, 'final')" class="button" @click="confirmLeave">查看所选月决算</a>
@@ -277,7 +286,11 @@ function variance(key) {
             <button class="button" :disabled="busy || !actionNote.trim()">退回预算</button></div>
         </form>
       </section>
-      <section v-if="section === 'final'" class="surface ledger-panel monthly-panel">
+      <section v-if="section === 'close'" class="surface ledger-panel monthly-panel monthly-forecast-panel">
+        <div class="section-heading"><div><h2>成本预测（EAC）</h2><p>项目负责人可保存草稿，财务复核后锁定；预测与实际偏差、原因和版本历史都在这里回查。</p></div></div>
+        <ForecastHistory :key="project" :project="project" :today="today()" @saved="version++" />
+      </section>
+      <section v-if="['final', 'close'].includes(section)" class="surface ledger-panel monthly-panel">
         <div class="section-heading"><div><h2>{{ month }} 月度决算</h2><p>{{ statuses[final.review.status] }}</p></div></div>
         <ol v-if="account.role === 'lead'" class="monthly-steps"><li>协调工时、费用和收入凭据</li><li>核对冻结预算与已入账实际</li><li>填写差额原因并提交</li></ol>
         <ol v-else class="monthly-steps"><li>完成投入入账和收入确认</li><li>核对差额原因与依据</li><li>确认或退回本月决算</li></ol>
