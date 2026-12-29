@@ -43,8 +43,32 @@ class DeliveryApiTest(TestCase):
             self.assertEqual(template.stages.count(), count)
         self.assertEqual(self.client.get("/api/erp/delivery/requirements/").status_code, 401)
 
+    def test_delivery_module_and_menus_are_superuser_only(self):
+        menus = ("portfolio", "requirements", "topics", "stories", "iterations",
+                 "system-versions", "workflow-templates", "delivery-audit")
+        endpoints = ("overview/", "options/", "portfolio/", "requirements/", "topics/",
+                     "stories/", "iterations/", "systems/", "tasks/", "notifications/",
+                     "activity/", "templates/")
+        for user in (self.lead, self.member, self.other):
+            self.login(user)
+            account = self.client.get("/api/erp/session/").json()["account"]
+            self.assertIsNotNone(account)
+            for menu in menus:
+                self.assertNotIn(menu, account["menus"])
+            for path in endpoints:
+                self.assertEqual(self.client.get("/api/erp/delivery/" + path).status_code, 403, path)
+            self.assertEqual(self.post("requirements/", {"title": "越权"}).status_code, 403)
+        self.login(self.admin)
+        account = self.client.get("/api/erp/session/").json()["account"]
+        for menu in menus:
+            self.assertIn(menu, account["menus"])
+        for path in endpoints:
+            self.assertEqual(self.client.get("/api/erp/delivery/" + path).status_code, 200, path)
+
     def test_requirement_flow_and_permissions(self):
         self.login(self.lead)
+        self.assertEqual(self.post("requirements/", {"title": "非管理员"}).status_code, 403)
+        self.login(self.admin)
         response = self.post("requirements/", {"title": "统一需求入口", "description": "从需求到交付闭环",
                                                "priority": "high", "background": "现状分散",
                                                "acceptance": "可追踪", "ownerId": self.member.pk,
@@ -59,20 +83,18 @@ class DeliveryApiTest(TestCase):
         self.assertEqual(item["project"]["id"], self.project.pk)
         rid = item["id"]
         node = item["nodes"][2]
-        # Only owner/creator/admin can edit the item itself.
-        self.login(self.other)
+        # Non-superusers cannot use the R&D management endpoints, even for their own items.
+        self.login(self.member)
+        self.assertEqual(self.client.get(f"/api/erp/delivery/requirements/{rid}/").status_code, 403)
         response = self.post(f"requirements/{rid}/", {"title": "被越权修改"})
         self.assertEqual(response.status_code, 403)
-        self.login(self.lead)
+        self.assertEqual(self.post(f"nodes/{node['id']}/complete/", {}).status_code, 403)
+        self.login(self.admin)
         response = self.post(f"requirements/{rid}/", {"title": "统一需求与迭代交付", "priority": "urgent"})
         self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual(response.json()["item"]["title"], "统一需求与迭代交付")
         # The nodes are real persisted records and follow the template order.
         self.assertEqual(FlowNode.objects.filter(target_type="requirement", target_id=rid).count(), 8)
-        self.login(self.other)
-        response = self.post(f"nodes/{node['id']}/complete/", {})
-        self.assertEqual(response.status_code, 403)
-        self.login(self.lead)
         node = item["nodes"][0]
         response = self.post(f"nodes/{node['id']}/complete/", {})
         self.assertEqual(response.status_code, 200, response.content)
@@ -112,20 +134,17 @@ class DeliveryApiTest(TestCase):
         self.assertGreaterEqual(len(detail["activity"]), 3)
 
     def test_project_portfolio_progress_and_scope(self):
-        self.login(self.member)
+        self.login(self.admin)
         response = self.client.get("/api/erp/delivery/portfolio/")
         self.assertEqual(response.status_code, 200)
         payload = response.json()
-        self.assertEqual(payload["summary"]["total"], 1)
-        self.assertEqual(payload["projects"][0]["id"], self.project.pk)
-        self.assertEqual(payload["projects"][0]["progress"]["total"], 9)
-        self.assertNotContains(response, "未参与项目")
+        self.assertEqual(payload["summary"]["total"], 2)
+        projects = {row["id"]: row for row in payload["projects"]}
+        self.assertEqual(set(projects), {self.project.pk, self.other_project.pk})
+        self.assertEqual(projects[self.project.pk]["progress"]["total"], 9)
         self.assertTrue(ProjectProfile.objects.filter(project=self.project).exists())
-        # Only the project lead can edit the delivery profile.
+        # The superuser can maintain every visible delivery profile.
         pid = self.project.pk
-        response = self.post(f"portfolio/{pid}/", {"grade": "A", "health": "red"})
-        self.assertEqual(response.status_code, 403)
-        self.login(self.lead)
         response = self.post(f"portfolio/{pid}/", {"grade": "A", "health": "amber", "priority": "high",
                                                    "businessLine": "研发平台", "deliveryStatus": "in_progress"})
         self.assertEqual(response.status_code, 200, response.content)
@@ -151,6 +170,8 @@ class DeliveryApiTest(TestCase):
 
     def test_story_topic_iteration_and_version_chain(self):
         self.login(self.lead)
+        self.assertEqual(self.post("iterations/", {"name": "非管理员"}).status_code, 403)
+        self.login(self.admin)
         system = WorkSystem.objects.create(name="企业协作平台", owner=self.lead)
         response = self.post(f"systems/{system.pk}/versions/", {"name": "v1.0", "status": "developing",
                                                                 "changeLog": "首个迭代闭环"})
@@ -185,13 +206,12 @@ class DeliveryApiTest(TestCase):
         self.assertEqual(self.post(f"iterations/{second['id']}/", {"storyIds": [story["id"]]}).status_code, 200)
         self.assertEqual(self.client.get(f"/api/erp/delivery/stories/{story['id']}/").json()["item"]["iteration"]["id"],
                          second["id"])
-        # The iteration owner or admin can maintain it; unrelated staff cannot.
-        self.login(self.other)
-        self.assertEqual(self.post(f"iterations/{iteration['id']}/", {"status": "active"}).status_code, 403)
+        # Every R&D management endpoint is superuser-only.
         self.login(self.member)
+        self.assertEqual(self.post(f"iterations/{iteration['id']}/", {"status": "active"}).status_code, 403)
+        self.login(self.admin)
         self.assertEqual(self.post(f"iterations/{iteration['id']}/", {"status": "active"}).status_code, 200)
         # Releasing a version updates its status and exposes linked iterations.
-        self.login(self.lead)
         response = self.post(f"versions/{version['id']}/", {"status": "released", "releaseDate": "2027-01-05"})
         self.assertEqual(response.status_code, 200, response.content)
         released = response.json()["version"]
@@ -211,6 +231,8 @@ class DeliveryApiTest(TestCase):
 
     def test_tasks_workbench_notifications_and_search(self):
         self.login(self.member)
+        self.assertEqual(self.client.get("/api/erp/delivery/overview/").status_code, 403)
+        self.login(self.admin)
         today = timezone.localdate()
         response = self.post("tasks/", {"title": "整理业务目标与交付范围", "priority": "high",
                                         "ownerId": self.member.pk, "targetType": "project",
@@ -227,7 +249,7 @@ class DeliveryApiTest(TestCase):
         cards = {card["key"]: card["value"] for card in overview["cards"]}
         self.assertEqual(cards["overdue"], 1)
         self.assertEqual(cards["soon"], 1)
-        self.assertEqual(cards["projects"], 1)
+        self.assertEqual(cards["projects"], 2)
         self.assertGreaterEqual(len(overview["actionItems"]), 2)
         self.assertEqual(overview["actionItems"][0]["urgency"], "overdue")
         self.assertEqual(overview["projects"][0]["id"], self.project.pk)
@@ -240,16 +262,18 @@ class DeliveryApiTest(TestCase):
         self.assertEqual(self.client.get("/api/erp/delivery/overview/").json()["myTasks"][0]["status"] != "",
                          True)
         # Filters and keyword search work on the API and expose real counts.
-        self.login(self.lead)
+        self.login(self.admin)
         self.post("requirements/", {"title": "统一登录", "description": "单点登录", "priority": "high"})
         self.post("requirements/", {"title": "费用报销", "description": "差旅", "priority": "low"})
         response = self.client.get("/api/erp/delivery/requirements/?q=登录&priority=high").json()
         self.assertEqual(response["itemsTotal"], 1)
         self.assertEqual(response["items"][0]["title"], "统一登录")
-        # Unrelated staff can only use the module for their own project scope.
+        # The module is closed to non-superusers; the superuser sees the whole portfolio.
         self.login(self.other)
+        self.assertEqual(self.client.get("/api/erp/delivery/portfolio/").status_code, 403)
+        self.login(self.admin)
         payload = self.client.get("/api/erp/delivery/portfolio/").json()
-        self.assertEqual([row["id"] for row in payload["projects"]], [self.other_project.pk])
+        self.assertEqual({row["id"] for row in payload["projects"]}, {self.project.pk, self.other_project.pk})
 
     def test_template_configuration_is_admin_only(self):
         self.login(self.lead)
@@ -274,9 +298,10 @@ class DeliveryApiTest(TestCase):
         self.assertEqual(response.json()["item"]["template"]["version"], 2)
 
     def test_notifications_mark_read_and_activity_audit(self):
-        self.login(self.lead)
-        task = self.post("tasks/", {"title": "给成员的任务", "ownerId": self.member.pk}).json()["task"]
-        self.login(self.member)
+        self.login(self.admin)
+        task = self.post("tasks/", {"title": "交付模块权限检查"}).json()["task"]
+        Notification.objects.create(recipient=self.admin, actor=self.lead, kind="task",
+                                    message="你有一项新任务：测试", link="/")
         inbox = self.client.get("/api/erp/delivery/notifications/").json()
         self.assertEqual(inbox["unread"], 1)
         self.assertEqual(inbox["notifications"][0]["kind"], "task")
@@ -284,7 +309,6 @@ class DeliveryApiTest(TestCase):
         self.assertEqual(response.json()["unread"], 0)
         self.assertEqual(self.client.get("/api/erp/delivery/notifications/").json()["unread"], 0)
         ActionLog.objects.create(actor=self.admin, action="export", target="report:project", details={"kind": "project"})
-        self.login(self.admin)
         logs = self.client.get("/api/erp/delivery/activity/?q=任务").json()
         self.assertGreaterEqual(logs["activityTotal"], 1)
         self.assertTrue(any(row["action"] in ("task_created", "task_updated") for row in logs["activity"]))
@@ -296,9 +320,8 @@ class DeliveryApiTest(TestCase):
         finance = self.client.get("/api/erp/delivery/activity/?source=finance").json()
         self.assertTrue(finance["activity"])
         self.assertTrue(all(row["source"] == "finance" for row in finance["activity"]))
-        # Non-admin cannot alter arbitrary tasks or update someone else's item.
+        # Non-superusers cannot use the module or its audit and notification endpoints.
         self.login(self.other)
         self.assertEqual(self.post(f"tasks/{task['id']}/", {"status": "done"}).status_code, 403)
-        private = self.client.get("/api/erp/delivery/activity/?source=finance").json()
-        self.assertEqual(private["activityTotal"], 0)
-        self.assertTrue(all(row["source"] == "delivery" for row in self.client.get("/api/erp/delivery/activity/").json()["activity"]))
+        self.assertEqual(self.client.get("/api/erp/delivery/activity/?source=finance").status_code, 403)
+        self.assertEqual(self.client.get("/api/erp/delivery/notifications/").status_code, 403)

@@ -47,6 +47,8 @@ def endpoint(*methods):
                 return error("不支持的请求方式。", 405)
             if not request.user.is_authenticated:
                 return error("请先登录。", 401)
+            if not request.user.is_superuser:
+                return error("研发管理仅超级管理员可用。", 403)
             profile = access_profile(request.user)
             if profile is None:
                 return error("该账号未分配业务角色。", 403)

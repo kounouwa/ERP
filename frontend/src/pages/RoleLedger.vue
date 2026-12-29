@@ -19,12 +19,14 @@ const actionSubmission = pendingSubmission()
 const entitySubmission = pendingSubmission()
 const query = new URLSearchParams(props.route.search)
 const canProjectRecords = computed(() => props.account.menus.includes('projects'))
-const projectView = ref(query.get('view') === 'portfolio' || !canProjectRecords.value ? 'portfolio' : 'records')
+const canPortfolio = computed(() => props.account.menus.includes('portfolio'))
+const projectView = ref(canPortfolio.value && (query.get('view') === 'portfolio' || !canProjectRecords.value) ? 'portfolio' : 'records')
 const deliveryOptions = ref(null)
 watch(() => props.route.search, search => {
   const view = new URLSearchParams(search).get('view')
-  if (view === 'portfolio') projectView.value = 'portfolio'
+  if (view === 'portfolio' && canPortfolio.value) projectView.value = 'portfolio'
   else if (view === 'records' && canProjectRecords.value) projectView.value = 'records'
+  else if (!canPortfolio.value) projectView.value = 'records'
 })
 const reportKeys = ['company', 'department', 'project', 'person', 'year', 'month', 'quarter', 'from', 'to']
 const routeReportFilters = searchParams => Object.fromEntries(reportKeys.map(key => [key, searchParams.get(key) || '']))
@@ -1029,10 +1031,10 @@ watch([() => props.active, () => props.refresh], async ([active], previous) => {
 
   <template v-else-if="section === 'projects' && data">
     <div class="pms-page pms-projects-hub-head">
-      <div class="pms-page-heading"><div><h1 class="pms-title">项目管理</h1><p>统一的项目管理入口：在同一个工作区查看项目档案与财务视图，或切换到企业交付看板跟踪健康、进度、流程与里程碑。</p></div></div>
-      <div class="pms-tabs-row pms-hub-tabs" role="tablist" aria-label="项目管理视图">
+      <div class="pms-page-heading"><div><h1 class="pms-title">项目管理</h1><p>{{ canPortfolio ? '统一的项目管理入口：在同一个工作区查看项目档案与财务视图，或切换到企业交付看板跟踪健康、进度、流程与里程碑。' : '查看授权项目的档案、阶段与财务信息。' }}</p></div></div>
+      <div v-if="canPortfolio && canProjectRecords" class="pms-tabs-row pms-hub-tabs" role="tablist" aria-label="项目管理视图">
         <button v-if="canProjectRecords" type="button" role="tab" :aria-selected="projectView === 'records'" :class="{ active: projectView === 'records' }" @click="projectView = 'records'">项目档案与财务</button>
-        <button type="button" role="tab" :aria-selected="projectView === 'portfolio'" :class="{ active: projectView === 'portfolio' }" @click="projectView = 'portfolio'">企业交付看板</button>
+        <button v-if="canPortfolio" type="button" role="tab" :aria-selected="projectView === 'portfolio'" :class="{ active: projectView === 'portfolio' }" @click="projectView = 'portfolio'">企业交付看板</button>
       </div>
     </div>
     <DeliveryPortfolio v-if="projectView === 'portfolio'" :route="route" :account="account" :options="deliveryOptions" @options="deliveryOptions = $event" />

@@ -14,7 +14,7 @@ const canRead=computed(()=>props.account.role!=='management'&&props.account.repo
 const canForecast=computed(()=>['lead','finance','admin'].includes(props.account.role))
 const role=computed(()=>props.account.role)
 const showFinanceOverview=computed(()=>!['member','resource'].includes(role.value))
-const showDeliveryWorkbench=computed(()=>!['finance','management','admin'].includes(role.value))
+const showDeliveryWorkbench=computed(()=>Boolean(props.account?.superuser))
 const projects=computed(()=>{const m=new Map((props.data?.projects||[]).map(x=>[String(x.id),x]));return rows.value.map(x=>Object.assign({},m.get(String(x.id)),x))}),period=computed(()=>filters.value.year+'年'+(filters.value.month?Number(filters.value.month)+'月':'全年'))
 const cats=computed(()=>[['labor','直接人工'],['expense','直接费用'],['allocated','间接分摊']].map(([key,label])=>({key,label,value:totals.value[key]})).filter(x=>x.value!=null)),sum=computed(()=>cats.value.reduce((a,x)=>a+Number(x.value),0)),pct=x=>sum.value?Number(x.value)/sum.value*100:0
 const pie=computed(()=>{let a=0;const colors=['#3178b7','#e0a440','#59a58d'];const parts=cats.value.map((x,i)=>{const b=a+pct(x),s=colors[i]+' '+a+'% '+b+'%';a=b;return s});return{background:sum.value?'conic-gradient('+parts.join(',')+')':'#e9edf2'}})

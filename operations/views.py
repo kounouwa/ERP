@@ -95,7 +95,8 @@ def identity(user):
             "canViewRates": bool(profile and allows_rates(profile)),
             "canViewPersonAmounts": bool(profile and allows_person_amounts(profile)),
             "reports": [kind for kind, (_, roles) in REPORTS.items() if profile and profile.role in roles],
-            "menus": (*ROLE_MENUS.get(profile.role if profile else None, ()), *DELIVERY_MENUS),
+            "menus": (*ROLE_MENUS.get(profile.role if profile else None, ()),
+                      *(DELIVERY_MENUS if user.is_superuser else ())),
             "guideSeen": UsageGuideResult.objects.filter(user=user).exists()}
 
 
