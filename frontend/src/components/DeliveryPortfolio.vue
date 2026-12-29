@@ -92,7 +92,7 @@ onMounted(load)
             <label class="pms-field"><span>交付健康</span><select v-model="profileForm.health" :disabled="saving"><option value="green">健康</option><option value="amber">关注</option><option value="red">风险</option></select></label>
             <label class="pms-field"><span>交付状态</span><select v-model="profileForm.deliveryStatus" :disabled="saving"><option value="not_started">未开始</option><option value="in_progress">进行中</option><option value="paused">已暂停</option><option value="completed">已完成</option></select></label>
           </div>
-          <div class="pms-form-actions"><button type="button" class="pms-btn primary" :disabled="saving" @click="saveProfile">保存交付档案</button><span class="pms-muted">仅项目负责人或管理员可保存</span></div>
+          <div class="pms-form-actions"><button type="button" class="pms-btn primary" :disabled="saving" @click="saveProfile">保存交付档案</button><span class="pms-muted">仅超级管理员可保存</span></div>
         </section>
         <section class="pms-card">
           <div class="pms-card-head"><div><h2>项目里程碑</h2><p>来自 ERP 既有项目计划的里程碑节点。</p></div><span class="pms-soft-count">{{ selected.milestones?.length || 0 }} 个</span></div>

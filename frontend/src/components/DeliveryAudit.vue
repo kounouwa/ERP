@@ -25,7 +25,7 @@ onMounted(load)
 
 <template>
   <div class="pms-page">
-    <div class="pms-page-heading"><div><h1 class="pms-title">审计日志</h1><p>统一查看原有财务 / 运营操作日志与新增研发交付协作记录，按时间倒序汇合展示；非管理员仅查看研发交付记录。</p></div>
+    <div class="pms-page-heading"><div><h1 class="pms-title">审计日志</h1><p>统一查看原有财务 / 运营操作日志与新增研发交付协作记录，按时间倒序汇合展示。</p></div>
       <div class="pms-heading-actions"><button type="button" class="pms-btn" :disabled="loading" @click="load">↻ 刷新</button></div></div>
     <div v-if="error" class="pms-alert error" role="alert">{{ error }}</div>
     <section class="pms-card">

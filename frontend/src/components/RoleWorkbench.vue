@@ -101,7 +101,6 @@ const cards = computed(() => {
   if (role.value === 'management') return [
     { label: '预警与沟通待办', value: monthlyTaskCount.value ?? '—', unit: monthlyTaskCount.value == null ? '' : '项',
       note: '毛利预警和管理层待确认', href: '/monthly/', tone: monthlyTaskCount.value ? 'primary' : '' },
-    { label: '授权项目', value: count('assignedProjects'), unit: '个', note: '当前可见项目组合', href: '/projects/' },
     { label: '经营报表', value: '查看', note: '公司、项目、预算与决算口径', href: '/reports/' },
   ]
   return [

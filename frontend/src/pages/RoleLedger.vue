@@ -362,7 +362,7 @@ async function load() {
   loading.value = true
   error.value = ''
   if (section.value === 'projects' && !canProjectRecords.value) {
-    // 管理层没有财务项目档案权限时，项目管理入口只加载其可见的企业交付看板。
+    // 没有项目档案权限但可查看企业交付看板的角色，只加载看板数据。
     data.value = { projects: [], entries: [], budgets: [], costDetails: [] }
     loading.value = false
     return

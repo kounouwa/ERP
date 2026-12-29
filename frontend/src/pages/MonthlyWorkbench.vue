@@ -205,7 +205,7 @@ function variance(key) {
 <template>
   <div class="monthly-workbench">
     <div class="monthly-title section-heading"><div><h1>{{ management ? '项目毛利预警' : '月度项目工作' }}</h1>
-      <p>{{ management ? '在已授权项目中查看预警、读取负责人反馈并确认沟通。' : '查看项目全年预算，逐月编制收入与成本。月底按已确认收入和已入账成本核对差额。' }}</p></div>
+      <p>{{ management ? '在已授权项目中查看预警、读取负责人反馈并确认沟通。' : '查看项目全年预算、滚动成本预测（EAC）与月度决算，在同一页完成预算、预测和月结核对。' }}</p></div>
       <button class="button" type="button" data-guide="monthly-refresh" :disabled="pending || busy || dirty" @click="version++">刷新数据</button></div>
     <div class="monthly-help-bar">
       <a class="button page-help-trigger monthly-flow-link" href="/guide/#monthly-project-flow">月度项目工作完整流程</a>
