@@ -1,6 +1,8 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { api } from '../erp-api'
+import MemberHomePanels from './MemberHomePanels.vue'
+import ResourceHomePanels from './ResourceHomePanels.vue'
 
 const props = defineProps({ account: Object, data: Object, active: Boolean, refresh: Number })
 const summary = ref(null)
@@ -133,4 +135,6 @@ const cards = computed(() => {
       </a>
     </div>
   </section>
+  <MemberHomePanels v-if="role === 'member' && summary?.home" :home="summary.home" :month="summary.month" />
+  <ResourceHomePanels v-else-if="role === 'resource' && summary?.home" :home="summary.home" />
 </template>

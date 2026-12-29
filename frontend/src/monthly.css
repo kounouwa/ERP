@@ -68,3 +68,7 @@
   .annual-budget-toolbar .button { padding-inline: 8px; white-space: nowrap; }
   .annual-budget-fields { grid-template-columns: minmax(0, 1fr); }
 }
+@media (max-width: 760px) {
+  .table-responsive .monthly-comparison { min-width: 0; }
+  .table-responsive .monthly-comparison :is(th, td):not(:first-child) { text-align: left; white-space: normal; }
+}

@@ -64,17 +64,17 @@ watch([() => props.filters.project, historyOptions], ([project, options]) => {
       </dl>
       <p v-else-if="summary.amountsRestricted && summary.forecastCount">预测金额仅限具有逐人金额权限的财务人员查看。</p>
       <p v-else>暂无预测数据</p>
-      <div v-if="historyOptions.length && summary.forecastCount" class="table-scroll">
+      <div v-if="historyOptions.length && summary.forecastCount" class="table-scroll table-responsive">
         <table aria-label="项目预计完工成本">
           <thead><tr><th scope="col">项目</th><th scope="col">预测截止日</th><th scope="col">累计实际</th><th scope="col">剩余估算</th><th scope="col">预计完工成本</th></tr></thead>
           <tbody>
             <tr v-for="[id, code, name] in historyOptions" :key="id">
-              <th scope="row">{{ code }} · {{ name }}</th>
+              <th scope="row" class="cell-primary">{{ code }} · {{ name }}</th>
               <template v-if="forecasts.has(String(id)) && !forecasts.get(String(id)).amountsRestricted">
-                <td>{{ forecasts.get(String(id)).cutoff }}</td>
-                <td>{{ money(forecasts.get(String(id)).actual) }}</td>
-                <td>{{ money(forecasts.get(String(id)).remaining) }}</td>
-                <td>{{ money(forecasts.get(String(id)).eac) }}</td>
+                <td data-label="预测截止日">{{ forecasts.get(String(id)).cutoff }}</td>
+                <td data-label="累计实际">{{ money(forecasts.get(String(id)).actual) }}</td>
+                <td data-label="剩余估算">{{ money(forecasts.get(String(id)).remaining) }}</td>
+                <td data-label="预计完工成本">{{ money(forecasts.get(String(id)).eac) }}</td>
               </template>
               <td v-else-if="forecasts.has(String(id))" colspan="4">预测金额受限</td>
               <td v-else colspan="4">暂无预测数据</td>

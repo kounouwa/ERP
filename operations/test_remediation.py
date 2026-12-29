@@ -8,7 +8,7 @@ from django.test import Client, TestCase
 from django.utils import timezone
 
 from .models import (
-    AllocationRule, Budget, BudgetLine, Company, Cost, Department, EmployeeAppointment, Entry,
+    AllocationRule, Budget, BudgetLine, Company, Cost, Department, DepartmentAuthorization, EmployeeAppointment, Entry,
     ExpenseCategory, FinalAccount, FinancialVersion, Project, ProjectAssignment, ProjectMonthlyPlan, ProjectStage,
     ProjectTask, Role, StaffProfile, StaffRate, SystemParameter,
 )
@@ -143,6 +143,50 @@ class DefectRemediationTest(TestCase):
             board = self.clients[role].get("/api/erp/workbench/")
             self.assertEqual(board.status_code, 200, role)
             self.assertIn("counts", board.json())
+
+    def test_role_home_panels_show_only_personal_data(self):
+        member_entry = self.entry(project=self.project, minutes=60)
+        ProjectAssignment.objects.create(
+            project=self.project, user=self.users[Role.RESOURCE], role="member",
+            starts_on=self.today - timedelta(days=180))
+        resource_entry = self.entry(role=Role.RESOURCE, project=self.project, minutes=30)
+        member_home = self.clients[Role.MEMBER].get("/api/erp/workbench/").json()["home"]
+        self.assertEqual([row["id"] for row in member_home["recentEntries"]], [member_entry["id"]])
+        self.assertEqual(member_home["recentEntries"][0]["hours"], "1.00")
+        self.assertEqual(member_home["entryStatus"]["pending"], 1)
+        self.assertEqual(member_home["monthDaily"][0]["minutes"], 60)
+        self.assertNotIn("reviewQueue", member_home)
+        self.assertNotIn("orgSummary", member_home)
+        resource_home = self.clients[Role.RESOURCE].get("/api/erp/workbench/").json()["home"]
+        self.assertEqual([row["id"] for row in resource_home["recentEntries"]], [resource_entry["id"]])
+        self.assertEqual(resource_home["entryStatus"]["pending"], 1)
+        self.assertEqual(resource_home["reviewQueue"], [])
+        self.assertEqual(resource_home["orgSummary"]["departments"], 0)
+        self.assertIsNone(self.clients[Role.LEAD].get("/api/erp/workbench/").json()["home"])
+
+    def test_role_home_review_queue_and_returned_reason(self):
+        other_department = Department.objects.create(company=self.company, code="R-D2", name="协作部")
+        self.project.owner_department = other_department
+        self.project.save(update_fields=["owner_department"])
+        resource_profile = StaffProfile.objects.get(user=self.users[Role.RESOURCE])
+        DepartmentAuthorization.objects.create(
+            profile=resource_profile, department=self.department, can_review=True, can_view_people=True)
+        created = self.entry(project=self.project, minutes=45)
+        resource_home = self.clients[Role.RESOURCE].get("/api/erp/workbench/").json()["home"]
+        self.assertEqual(len(resource_home["reviewQueue"]), 1)
+        item = resource_home["reviewQueue"][0]
+        self.assertEqual(item["id"], created["id"])
+        self.assertEqual(item["lines"], ["resource_review"])
+        self.assertEqual(item["hours"], "0.75")
+        self.assertGreaterEqual(resource_home["orgSummary"]["departments"], 1)
+        self.assertGreaterEqual(resource_home["orgSummary"]["staff"], 1)
+        self.action(Role.LEAD, "review", project=self.project, id=created["id"],
+                    decision="returned", note="请补充工作内容")
+        member_home = self.clients[Role.MEMBER].get("/api/erp/workbench/").json()["home"]
+        self.assertEqual(member_home["entryStatus"]["returned"], 1)
+        self.assertEqual(member_home["recentEntries"][0]["status"], "returned")
+        self.assertEqual(member_home["recentEntries"][0]["statusLabel"], "被退回")
+        self.assertEqual(member_home["recentEntries"][0]["returnNote"], "请补充工作内容")
 
     def test_daily_limit_is_configurable_and_review_and_post_are_blocked(self):
         SystemParameter.objects.create(key="entry_daily_minutes_limit", label="日上限", value=600)

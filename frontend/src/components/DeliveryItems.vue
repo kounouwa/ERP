@@ -204,16 +204,16 @@ onMounted(load)
         </form>
         <div v-if="loading" class="pms-loading">正在加载{{ meta.title }}…</div>
         <div v-else-if="!items.length" class="pms-empty"><strong>暂无{{ meta.noun }}</strong><p>点击右上角「{{ meta.create }}」开始第一条需求交付闭环。</p></div>
-        <div v-else class="pms-table-scroll"><table class="pms-table">
+        <div v-else class="pms-table-scroll table-responsive"><table class="pms-table">
           <thead><tr><th>{{ meta.noun }}编号 / 名称</th><th>所属系统 / 项目</th><th>负责人</th><th>状态</th><th>优先级</th><th>流程进度</th><th>当前节点</th><th>更新时间</th><th>操作</th></tr></thead>
           <tbody><tr v-for="item in items" :key="item.id">
-            <td><div class="pms-entity-title"><strong>{{ item.title }}</strong><small>{{ item.key }} · {{ item.progress.completed }}/{{ item.progress.total }} 节点</small></div></td>
-            <td>{{ item.system?.name || '—' }}<small class="pms-cell-note">{{ item.project?.name || '未关联项目' }}</small></td>
-            <td>{{ item.owner?.name || '未指定' }}</td><td><span class="pms-badge" :class="`tone-${badgeClass(item.status)}`">{{ item.statusLabel }}</span></td>
-            <td><span class="pms-badge" :class="`tone-${badgeClass(item.priority)}`">{{ item.priorityLabel }}</span></td>
-            <td><div class="pms-progress-cell"><div class="pms-progress-line"><span :style="{ width: item.progress.percent + '%' }"></span></div><small>{{ item.progress.percent }}%</small></div></td>
-            <td>{{ item.progress.currentNode?.name || '—' }}</td><td><small>{{ fmtDateTime(item.updatedAt) }}</small></td>
-            <td><button type="button" class="pms-link-button" @click="openItem(item.id)">查看 →</button></td>
+            <td class="cell-primary" data-label="编号 / 名称"><div class="pms-entity-title"><strong>{{ item.title }}</strong><small>{{ item.key }} · {{ item.progress.completed }}/{{ item.progress.total }} 节点</small></div></td>
+            <td data-label="所属系统 / 项目">{{ item.system?.name || '—' }}<small class="pms-cell-note">{{ item.project?.name || '未关联项目' }}</small></td>
+            <td data-label="负责人">{{ item.owner?.name || '未指定' }}</td><td data-label="状态"><span class="pms-badge" :class="`tone-${badgeClass(item.status)}`">{{ item.statusLabel }}</span></td>
+            <td data-label="优先级"><span class="pms-badge" :class="`tone-${badgeClass(item.priority)}`">{{ item.priorityLabel }}</span></td>
+            <td data-label="流程进度"><div class="pms-progress-cell"><div class="pms-progress-line"><span :style="{ width: item.progress.percent + '%' }"></span></div><small>{{ item.progress.percent }}%</small></div></td>
+            <td data-label="当前节点">{{ item.progress.currentNode?.name || '—' }}</td><td data-label="更新时间"><small>{{ fmtDateTime(item.updatedAt) }}</small></td>
+            <td data-label="操作"><button type="button" class="pms-link-button" @click="openItem(item.id)">查看 →</button></td>
           </tr></tbody>
         </table></div>
       </section>

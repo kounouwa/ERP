@@ -1,6 +1,6 @@
 <script setup>
-import { Bell, Building2, ChevronDown, CircleHelp, House, LayoutDashboard, LogOut, Menu, ShieldCheck, UserRound, X } from '@lucide/vue'
-import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef } from 'vue'
+import { Bell, Building2, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, House, LayoutDashboard, LogOut, Menu, ShieldCheck, UserRound, X } from '@lucide/vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { api } from './erp-api'
 import { homeLabel } from './data'
 import { accountScope, restoreTabs, storeTabs, workspaceRoute } from './navigation'
@@ -30,6 +30,14 @@ const drawer = ref(null)
 const drawerOpen = ref(false)
 const userMenu = ref(null)
 const tabBar = ref(null)
+const tabShell = ref(null)
+const tabMenu = ref(null)
+const tabMenuButton = ref(null)
+const tabsMenuOpen = ref(false)
+const tabsOverflow = ref(false)
+const tabCanLeft = ref(false)
+const tabCanRight = ref(false)
+let tabResizeObserver = null
 const companyName = ref('')
 const home = { id: 'home', page: 'home', label: homeLabel, href: '/', search: '', hash: '' }
 const adminUrl = import.meta.env.VITE_ERP_ADMIN_URL || new URL('/admin/', location.origin).href
@@ -48,9 +56,69 @@ let focusPage = false
 let focusTab = false
 
 function revealActiveTab() {
-  if (tabBar.value?.scrollWidth > tabBar.value?.clientWidth) {
-    tabBar.value.querySelector('[aria-current="page"]')?.parentElement.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  const bar = tabBar.value
+  const active = bar?.querySelector('[aria-current="page"]')?.parentElement
+  if (bar && active) {
+    const barRect = bar.getBoundingClientRect()
+    const tabRect = active.getBoundingClientRect()
+    const margin = 12
+    if (tabRect.left < barRect.left) bar.scrollLeft -= barRect.left - tabRect.left + margin
+    else if (tabRect.right > barRect.right) bar.scrollLeft += tabRect.right - barRect.right + margin
   }
+  updateTabScrollState()
+}
+
+function updateTabScrollState() {
+  const bar = tabBar.value
+  if (!bar) {
+    tabsOverflow.value = false
+    tabCanLeft.value = false
+    tabCanRight.value = false
+    return
+  }
+  const max = Math.max(0, bar.scrollWidth - bar.clientWidth)
+  const wasOverflow = tabsOverflow.value
+  tabsOverflow.value = max > 1
+  tabCanLeft.value = bar.scrollLeft > 1
+  tabCanRight.value = bar.scrollLeft < max - 1
+  if (tabsOverflow.value && !wasOverflow) nextTick(revealActiveTab)
+}
+
+function scrollTabs(direction) {
+  const bar = tabBar.value
+  if (!bar) return
+  const distance = Math.max(180, Math.round(bar.clientWidth * 0.7))
+  if (bar.scrollBy) bar.scrollBy({ left: direction * distance, behavior: 'smooth' })
+  else bar.scrollLeft += direction * distance
+}
+
+function onTabWheel(event) {
+  const bar = tabBar.value
+  if (!bar || bar.scrollWidth <= bar.clientWidth + 1 || event.ctrlKey) return
+  if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return
+  event.preventDefault()
+  const delta = event.deltaMode === 1 ? event.deltaY * 24 : event.deltaY
+  bar.scrollLeft += delta
+  updateTabScrollState()
+}
+
+function closeTabsMenu() {
+  tabsMenuOpen.value = false
+}
+
+function closeTabFromMenu(tab) {
+  closeTabsMenu()
+  closeTab(tab)
+}
+
+function onTabMenuPointerDown(event) {
+  if (tabsMenuOpen.value && tabMenu.value && !tabMenu.value.contains(event.target)) closeTabsMenu()
+}
+
+function onTabMenuKeydown(event) {
+  if (event.key !== 'Escape' || !tabsMenuOpen.value) return
+  closeTabsMenu()
+  tabMenuButton.value?.focus()
 }
 
 function recordLocation() {
@@ -59,6 +127,7 @@ function recordLocation() {
   const previous = route.value
   route.value = next
   if (account.value && next.allowed) {
+    tabsMenuOpen.value = false
     if (next.id !== 'home') {
       const index = tabs.value.findIndex(tab => tab.id === next.id)
       if (index < 0) tabs.value.push(next)
@@ -209,6 +278,7 @@ function moveTo(href, { remember = false, focus = false, replace = false } = {})
       !window.confirm('离开联系表单会丢弃未提交的内容。确认离开？')) return
   focusPage = focus
   dismissDrawer()
+  tabsMenuOpen.value = false
   if (userMenu.value) userMenu.value.open = false
   if (target !== window.location.pathname + window.location.search + window.location.hash) {
     if (replace) history.replaceState(null, '', target)
@@ -304,6 +374,7 @@ function onAccessFailure() {
 
 function onResize(event) {
   if (!event.matches) dismissDrawer()
+  tabsMenuOpen.value = false
   nextTick(revealActiveTab)
 }
 
@@ -312,6 +383,22 @@ function onBeforeUnload(event) {
   event.preventDefault()
   event.returnValue = true
 }
+
+watch(
+  () => workspaceTabs.value.map(tab => `${tab.id}:${tab.label}:${tab.href}`).join('|'),
+  () => nextTick(revealActiveTab),
+)
+
+watch([() => Boolean(account.value), tabBar, tabShell], () => {
+  tabResizeObserver?.disconnect()
+  tabResizeObserver = null
+  if (typeof ResizeObserver !== 'undefined' && tabBar.value) {
+    tabResizeObserver = new ResizeObserver(updateTabScrollState)
+    tabResizeObserver.observe(tabBar.value)
+    if (tabShell.value) tabResizeObserver.observe(tabShell.value)
+  }
+  nextTick(updateTabScrollState)
+}, { flush: 'post' })
 
 onMounted(() => {
   void verifySession()
@@ -322,6 +409,8 @@ onMounted(() => {
   window.addEventListener('beforeunload', onBeforeUnload)
   window.addEventListener('erp-access-changed', onAccessFailure)
   mobile.addEventListener('change', onResize)
+  document.addEventListener('pointerdown', onTabMenuPointerDown)
+  document.addEventListener('keydown', onTabMenuKeydown)
 })
 
 onUnmounted(() => {
@@ -333,6 +422,9 @@ onUnmounted(() => {
   window.removeEventListener('beforeunload', onBeforeUnload)
   window.removeEventListener('erp-access-changed', onAccessFailure)
   mobile.removeEventListener('change', onResize)
+  document.removeEventListener('pointerdown', onTabMenuPointerDown)
+  document.removeEventListener('keydown', onTabMenuKeydown)
+  tabResizeObserver?.disconnect()
 })
 </script>
 
@@ -377,15 +469,42 @@ onUnmounted(() => {
         </div>
       </dialog>
       <div class="work-area">
-        <nav class="tabbar" aria-label="工作页签"><ul ref="tabBar" class="workspace-tabs" @keydown="tabKeys">
-          <li v-for="tab in workspaceTabs" :key="tab.id" :class="{ 'current-tab': tab.id === route?.id && route.allowed }">
-            <a :href="tab.href" :data-guide="tab.id === 'home' ? 'home-tab' : undefined" :aria-current="tab.id === route?.id && route.allowed ? 'page' : undefined">
-              <House v-if="tab.id === 'home'" :size="15" />{{ tab.label }}
-            </a>
-            <button v-if="tab.id !== 'home'" type="button" class="tab-close" :aria-label="'关闭' + tab.label + '页签'"
-              :title="'关闭' + tab.label + '页签'" @click="closeTab(tab)"><X :size="14" /></button>
-          </li>
-        </ul></nav>
+        <nav class="tabbar" aria-label="工作页签">
+          <div ref="tabShell" class="tabbar-shell" :class="{ 'can-scroll-left': tabsOverflow && tabCanLeft, 'can-scroll-right': tabsOverflow && tabCanRight }">
+            <button v-show="tabsOverflow" class="tabbar-scroll tabbar-scroll-left" type="button" aria-label="向左滚动页签"
+              title="向左滚动页签" :disabled="!tabCanLeft" @click="scrollTabs(-1)"><ChevronLeft :size="18" /></button>
+            <ul ref="tabBar" class="workspace-tabs" @keydown="tabKeys" @scroll.passive="updateTabScrollState" @wheel="onTabWheel">
+              <li v-for="tab in workspaceTabs" :key="tab.id" :class="{ 'current-tab': tab.id === route?.id && route.allowed }">
+                <a :href="tab.href" :data-guide="tab.id === 'home' ? 'home-tab' : undefined" :aria-current="tab.id === route?.id && route.allowed ? 'page' : undefined">
+                  <House v-if="tab.id === 'home'" :size="15" />{{ tab.label }}
+                </a>
+                <button v-if="tab.id !== 'home'" type="button" class="tab-close" :aria-label="'关闭' + tab.label + '页签'"
+                  :title="'关闭' + tab.label + '页签'" @click="closeTab(tab)"><X :size="14" /></button>
+              </li>
+            </ul>
+            <button v-show="tabsOverflow" class="tabbar-scroll tabbar-scroll-right" type="button" aria-label="向右滚动页签"
+              title="向右滚动页签" :disabled="!tabCanRight" @click="scrollTabs(1)"><ChevronRight :size="18" /></button>
+            <div v-if="workspaceTabs.length > 1" ref="tabMenu" class="tab-more">
+              <button ref="tabMenuButton" type="button" class="tab-more-button" :aria-expanded="tabsMenuOpen" aria-haspopup="menu"
+                aria-controls="all-tabs-menu" :aria-label="'全部页签，共 ' + workspaceTabs.length + ' 个'" @click="tabsMenuOpen = !tabsMenuOpen">
+                <ChevronDown :size="16" /><span>全部页签</span><em>{{ workspaceTabs.length }}</em>
+              </button>
+              <div v-if="tabsMenuOpen" id="all-tabs-menu" class="tab-more-menu" role="menu" aria-label="全部页签">
+                <p class="tab-more-title">工作页签</p>
+                <ul>
+                  <li v-for="tab in workspaceTabs" :key="tab.id">
+                    <a role="menuitem" :href="tab.href" :aria-current="tab.id === route?.id && route.allowed ? 'page' : undefined"
+                      @click="tabsMenuOpen = false">
+                      <House v-if="tab.id === 'home'" :size="14" /><span>{{ tab.label }}</span>
+                    </a>
+                    <button v-if="tab.id !== 'home'" type="button" class="tab-more-close" :aria-label="'关闭' + tab.label + '页签'"
+                      :title="'关闭' + tab.label + '页签'" @click="closeTabFromMenu(tab)"><X :size="13" /></button>
+                  </li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </nav>
 
         <main id="workspace" ref="main" class="workspace" tabindex="-1">
           <div v-if="authError" class="notice role-error" role="alert">{{ authError }} <button class="text-button" @click="verifySession(true)">重试</button></div>

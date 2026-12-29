@@ -35,10 +35,10 @@ onMounted(load)
         <button type="button" class="pms-btn small primary" :disabled="loading" @click="load">查询</button><button type="button" class="pms-btn small" @click="reset">重置</button><span class="pms-soft-count">共 {{ total }} 条</span></div>
       <div v-if="loading" class="pms-loading">正在加载审计日志…</div>
       <div v-else-if="!rows.length" class="pms-empty">当前没有符合条件的操作记录。</div>
-      <div v-else class="pms-table-scroll"><table class="pms-table audit"><thead><tr><th>时间</th><th>来源</th><th>操作人</th><th>动作</th><th>对象</th><th>操作摘要</th></tr></thead>
-        <tbody><tr v-for="row in rows" :key="row.id"><td><small>{{ fmtDateTime(row.createdAt) }}</small></td><td><span class="pms-badge" :class="`tone-${row.source === 'finance' ? 'violet' : 'blue'}`">{{ row.sourceLabel }}</span></td><td>{{ row.actor?.name || '系统' }}<small class="pms-cell-note">{{ row.actor?.username || '—' }}</small></td>
-          <td><span class="pms-badge" :class="`tone-${actionTone(row.action)}`">{{ (row.source === 'finance' ? financeLabels[row.action] : actionLabels[row.action]) || row.action }}</span></td><td>{{ row.targetType || '—' }}<small v-if="row.targetId" class="pms-cell-note">#{{ row.targetId }}</small></td>
-          <td><strong>{{ row.summary }}</strong><details v-if="row.detail && Object.keys(row.detail).length" class="pms-audit-detail"><summary>查看详情</summary><pre>{{ JSON.stringify(row.detail, null, 2) }}</pre></details></td></tr></tbody></table></div>
+      <div v-else class="pms-table-scroll table-responsive"><table class="pms-table audit"><thead><tr><th>时间</th><th>来源</th><th>操作人</th><th>动作</th><th>对象</th><th>操作摘要</th></tr></thead>
+        <tbody><tr v-for="row in rows" :key="row.id"><td class="cell-primary" data-label="时间"><small>{{ fmtDateTime(row.createdAt) }}</small></td><td data-label="来源"><span class="pms-badge" :class="`tone-${row.source === 'finance' ? 'violet' : 'blue'}`">{{ row.sourceLabel }}</span></td><td data-label="操作人">{{ row.actor?.name || '系统' }}<small class="pms-cell-note">{{ row.actor?.username || '—' }}</small></td>
+          <td data-label="动作"><span class="pms-badge" :class="`tone-${actionTone(row.action)}`">{{ (row.source === 'finance' ? financeLabels[row.action] : actionLabels[row.action]) || row.action }}</span></td><td data-label="对象">{{ row.targetType || '—' }}<small v-if="row.targetId" class="pms-cell-note">#{{ row.targetId }}</small></td>
+          <td data-label="操作摘要"><strong>{{ row.summary }}</strong><details v-if="row.detail && Object.keys(row.detail).length" class="pms-audit-detail"><summary>查看详情</summary><pre>{{ JSON.stringify(row.detail, null, 2) }}</pre></details></td></tr></tbody></table></div>
     </section>
   </div>
 </template>

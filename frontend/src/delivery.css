@@ -356,3 +356,11 @@ body { color: #1e293b; background: #f3f6fb; }
   .pms-card-head { flex-wrap: wrap; }
   .pms-hero-top h1 { font-size: 19px; }
 }
+@media (max-width: 760px) {
+  .pms-table-scroll.table-responsive { overflow: visible; border: 0; border-radius: 0; }
+  .pms-table-scroll.table-responsive .pms-table,
+  .pms-table-scroll.table-responsive .pms-table.audit,
+  .pms-table-scroll.table-responsive .pms-table.compact { min-width: 0; }
+  .pms-table-scroll.table-responsive .pms-table tbody tr:hover { background: #fff; }
+  .pms-table-scroll.table-responsive .pms-table.audit td.cell-primary small { color: #263a51; font-weight: 650; }
+}

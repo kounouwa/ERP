@@ -81,13 +81,13 @@ onMounted(load)
           <div class="pms-inline-actions"><button type="button" class="pms-btn tiny" @click="openSystem(system)">编辑系统</button><button type="button" class="pms-btn tiny primary" @click="openVersion(system, null)">＋ 新增版本</button></div></div>
         <div class="pms-system-meta"><span>负责人：{{ system.owner?.name || '未指定' }}</span><span>关联需求 {{ system.requirementCount }}</span><span>关联故事 {{ system.storyCount }}</span></div>
         <div v-if="!system.versions.length" class="pms-empty small">该系统还没有版本记录。</div>
-        <div v-else class="pms-table-scroll"><table class="pms-table compact"><thead><tr><th>版本号</th><th>状态</th><th>发布日期</th><th>关联迭代</th><th>变更说明</th><th>操作</th></tr></thead>
+        <div v-else class="pms-table-scroll table-responsive"><table class="pms-table compact"><thead><tr><th>版本号</th><th>状态</th><th>发布日期</th><th>关联迭代</th><th>变更说明</th><th>操作</th></tr></thead>
           <tbody><tr v-for="version in system.versions" :key="version.id">
-            <td><strong>{{ version.name }}</strong></td><td><span class="pms-badge" :class="`tone-${badgeClass(version.status)}`">{{ version.statusLabel }}</span></td>
-            <td>{{ fmtDate(version.releaseDate) }}</td>
-            <td><span v-if="version.iterations.length" class="pms-version-iters"><a v-for="it in version.iterations" :key="it.id" :href="`/iterations/?open=${it.id}`">{{ it.name }}</a></span><span v-else class="pms-muted">—</span></td>
-            <td><small class="pms-change-log">{{ version.changeLog || '—' }}</small></td>
-            <td><div class="pms-inline-actions"><button type="button" class="pms-link-button" @click="openVersion(system, version)">编辑</button><button type="button" class="pms-link-button danger" @click="deleteVersion(version)">删除</button></div></td>
+            <td class="cell-primary" data-label="版本号"><strong>{{ version.name }}</strong></td><td data-label="状态"><span class="pms-badge" :class="`tone-${badgeClass(version.status)}`">{{ version.statusLabel }}</span></td>
+            <td data-label="发布日期">{{ fmtDate(version.releaseDate) }}</td>
+            <td data-label="关联迭代"><span v-if="version.iterations.length" class="pms-version-iters"><a v-for="it in version.iterations" :key="it.id" :href="`/iterations/?open=${it.id}`">{{ it.name }}</a></span><span v-else class="pms-muted">—</span></td>
+            <td data-label="变更说明"><small class="pms-change-log">{{ version.changeLog || '—' }}</small></td>
+            <td data-label="操作"><div class="pms-inline-actions"><button type="button" class="pms-link-button" @click="openVersion(system, version)">编辑</button><button type="button" class="pms-link-button danger" @click="deleteVersion(version)">删除</button></div></td>
           </tr></tbody></table></div>
       </section>
     </div>

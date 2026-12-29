@@ -387,19 +387,19 @@ async function exportComparison() {
           <div><dt>该版本预计完工成本</dt><dd>{{ money(detail.eac) }}</dd></div>
         </dl>
         <p v-if="detail.hasRestrictedEstimates" class="quiet">此版本的预测金额及组成均受逐人金额权限限制；仍可查看状态、提交草稿或由财务复核。</p>
-        <div v-if="detail.estimates.length" class="table-scroll">
+        <div v-if="detail.estimates.length" class="table-scroll table-responsive">
           <table aria-label="剩余工作估算明细">
             <thead><tr><th scope="col">类别</th><th scope="col">预计月份</th><th scope="col">方式与来源</th><th scope="col">假设</th><th scope="col">估算金额</th></tr></thead>
             <tbody><tr v-for="(line, index) in detail.estimates" :key="index">
-              <th scope="row">{{ kinds[line.kind] }}<template v-if="line.category"> · {{ line.category.name }}</template></th>
-              <td>{{ line.month || '—' }}</td>
-              <td>
+              <th scope="row" class="cell-primary">{{ kinds[line.kind] }}<template v-if="line.category"> · {{ line.category.name }}</template></th>
+              <td data-label="预计月份">{{ line.month || '—' }}</td>
+              <td data-label="方式与来源">
                 {{ line.sourceType === 'scheduled_hours' ? '有效费率计价' : '金额估算' }}<template v-if="line.source"> · {{ line.source }}</template>
                 <small v-if="line.rate" class="forecast-basis">{{ line.personName }} · {{ line.workDate }} · {{ line.hours }} 小时 × {{ line.rate.hourlyRate }} 元/小时 · 费率记录 #{{ line.rate.id }}<template v-if="line.rate.version"> · 费率版本 #{{ line.rate.version }}</template></small>
                 <small v-else-if="line.sourceType === 'scheduled_hours' && detail.hasRestrictedRate" class="forecast-basis">{{ line.personName }} · {{ line.workDate }}。计价工时、费率及文字依据受费率查看权限限制。</small>
                 <small v-if="line.rule" class="forecast-basis">{{ line.rule.name }} · 规则版本 #{{ line.rule.version }}</small>
               </td>
-              <td>{{ line.assumption ?? '—' }}</td><td>{{ money(line.amount) }}</td>
+              <td data-label="假设">{{ line.assumption ?? '—' }}</td><td data-label="估算金额">{{ money(line.amount) }}</td>
             </tr></tbody>
           </table>
         </div>
@@ -414,11 +414,11 @@ async function exportComparison() {
         </form>
         <details v-if="detail.actualSources?.length" class="forecast-source-list">
           <summary>查看累计实际的入账依据</summary>
-          <div class="table-scroll"><table aria-label="累计实际的入账依据">
+          <div class="table-scroll table-responsive"><table aria-label="累计实际的入账依据">
             <thead><tr><th scope="col">成本记录</th><th scope="col">发生日期</th><th scope="col">成本类别</th><th scope="col">金额</th></tr></thead>
             <tbody><tr v-for="row in detail.actualSources" :key="row.id">
-              <th scope="row">#{{ row.id }}<template v-if="row.source_version_id"> · 来源版本 #{{ row.source_version_id }}</template></th>
-              <td>{{ row.occurred_on }}</td><td>{{ kinds[row.kind] }}</td><td>{{ money(row.amount) }}</td>
+              <th scope="row" class="cell-primary">#{{ row.id }}<template v-if="row.source_version_id"> · 来源版本 #{{ row.source_version_id }}</template></th>
+              <td data-label="发生日期">{{ row.occurred_on }}</td><td data-label="成本类别">{{ kinds[row.kind] }}</td><td data-label="金额">{{ money(row.amount) }}</td>
             </tr></tbody>
           </table></div>
         </details>
@@ -441,7 +441,8 @@ async function exportComparison() {
               <div><dt>执行率</dt><dd>{{ comparison.summary.execution == null ? '—' : comparison.summary.execution + '%' }}</dd></div>
             </dl>
             <p class="quiet">{{ comparison.basis }} 待入账投入 {{ comparison.pendingEntries }} 条<template v-if="comparison.unvaluedPendingEntries">（其中 {{ comparison.unvaluedPendingEntries }} 条因缺少唯一有效费率未计价）</template>。</p>
-            <div v-if="comparison.rows.length" class="table-scroll">
+            <p class="scroll-hint">左右滑动表格可查看全部列并修改偏差原因。</p>
+            <div v-if="comparison.rows.length" class="table-scroll scroll-x">
               <table aria-label="预测与实际偏差明细">
                 <thead><tr><th scope="col">月份</th><th scope="col">成本类别</th><th scope="col">剩余估算</th><th scope="col">截止日后已入账</th><th scope="col">待入账</th><th scope="col">偏差</th><th scope="col">执行率</th><th scope="col">偏差原因</th></tr></thead>
                 <tbody><tr v-for="row in comparison.rows" :key="row.month + row.kind">

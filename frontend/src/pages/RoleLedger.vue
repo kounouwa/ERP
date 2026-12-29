@@ -41,6 +41,7 @@ const dailyMinutesLimit = ref(1440)
 const monthlyPlanMin = ref(10000)
 const monthlyPlanMax = ref(50000)
 const reportData = ref(null)
+const expandedReportRows = ref(new Set())
 const error = ref('')
 const message = ref('')
 const loading = ref(false)
@@ -109,6 +110,34 @@ const reportsColumns = {
   expense: [['category', '费用类别'], ['period', '期间'], ['projects', '项目数'], ['amount', '已入账费用']],
   allocation: [['reference', '分摊单号'], ['department', '成本池部门'], ['period', '期间'], ['method', '分摊规则'], ['amount', '申报金额'], ['pendingAmount', '待分摊金额'], ['postedAmount', '已入账金额'], ['status', '状态']],
   final: [['code', '项目编号'], ['project', '项目名称'], ['department', '主责部门'], ['confirmedOn', '确认日期'], ['budget', '冻结预算'], ['final', '决算成本'], ['variance', '决算差异']],
+}
+const reportsPrimary = {
+  company: ['company', 'budget', 'cost'],
+  department: ['department', 'cost'],
+  project: ['code', 'project', 'budget', 'cost', 'execution', 'status'],
+  budget: ['code', 'project', 'budget', 'cost', 'execution', 'status'],
+  person: ['person', 'hours', 'cost'],
+  expense: ['category', 'period', 'projects', 'amount'],
+  allocation: ['reference', 'department', 'period', 'status', 'amount'],
+  final: ['code', 'project', 'final', 'variance'],
+}
+const reportsHead = {
+  company: 'company', department: 'department', project: 'project', budget: 'project',
+  person: 'person', expense: 'category', allocation: 'reference', final: 'project',
+}
+const reportHasExtra = computed(() => {
+  if (!reportData.value) return false
+  const primary = reportsPrimary[reportKind.value] || []
+  return Boolean(reportsColumns[reportKind.value]?.some(([key]) => !primary.includes(key)) ||
+    reportData.value.sourcesAvailable || role.value !== 'management')
+})
+const reportRowKey = index => `${reportKind.value}:${index}`
+function toggleReportRow(index) {
+  const key = reportRowKey(index)
+  const next = new Set(expandedReportRows.value)
+  if (next.has(key)) next.delete(key)
+  else next.add(key)
+  expandedReportRows.value = next
 }
 
 const entityForms = {
@@ -819,6 +848,7 @@ async function showHistory(kind, id, versionId = null) {
 async function loadReport(updateUrl = false, filters = reportFilters.value) {
   if (!reportKind.value) return
   const sequence = ++reportSequence
+  expandedReportRows.value = new Set()
   const requestedFilters = { ...filters }
   loading.value = true
   error.value = ''
@@ -1049,15 +1079,15 @@ watch([() => props.active, () => props.refresh], async ([active], previous) => {
         <button class="button primary" data-tutorial="new-project" @click="openEntity('project')"><Plus :size="16" />新增项目</button>
         <a class="button" href="/organization/?tab=assignments">任职分派</a><a class="button" href="/organization/?tab=stages">阶段与任务</a>
       </div>
-      <div class="table-scroll" tabindex="0" role="region" aria-label="项目档案表格"><table>
+      <div class="table-scroll table-responsive" tabindex="0" role="region" aria-label="项目档案表格"><table>
         <thead><tr><th>项目编号</th><th>项目名称</th><th>公司</th><th>主责部门</th><th>阶段</th><th class="numeric">冻结预算</th><th class="numeric">已入账成本</th><th>状态</th><th>操作</th></tr></thead>
         <tbody><tr v-for="row in visibleProjects" :key="row.id">
-          <td class="code">{{ row.code }}</td><td><button class="text-button" @click="openProject(row)">{{ row.name }}</button></td><td>{{ row.company }}</td><td>{{ row.department }}</td><td>{{ row.phase || '—' }}</td>
-          <td class="numeric">{{ cash(row.baseline) }}</td><td class="numeric">{{ cash(row.total) }}</td>
-          <td><span class="status" :data-status="projectStatus(row)">{{ projectStatus(row) }}</span></td>
-          <td class="row-actions"><button v-if="admin && (!row.closed || !row.ownershipConfirmed) && organization" class="button" @click="openEntity('project', organization.projects.find(item => item.id === row.id))">维护</button>
+          <td class="code" data-label="项目编号">{{ row.code }}</td><td class="cell-primary" data-label="项目名称"><button class="text-button" @click="openProject(row)">{{ row.name }}</button></td><td data-label="公司">{{ row.company }}</td><td data-label="主责部门">{{ row.department }}</td><td data-label="阶段">{{ row.phase || '—' }}</td>
+          <td class="numeric" data-label="冻结预算">{{ cash(row.baseline) }}</td><td class="numeric" data-label="已入账成本">{{ cash(row.total) }}</td>
+          <td data-label="状态"><span class="status" :data-status="projectStatus(row)">{{ projectStatus(row) }}</span></td>
+          <td class="row-actions" data-label="操作"><button v-if="admin && (!row.closed || !row.ownershipConfirmed) && organization" class="button" @click="openEntity('project', organization.projects.find(item => item.id === row.id))">维护</button>
             <a v-if="account.menus.includes('monthly') && (row.canBudget || canAccount)" class="button" :href="'/monthly/?project=' + row.id">月度收支</a><button v-if="row.canBudget" class="button" @click="openAction('budget', row)">编制总额预算</button><button class="button" @click="showHistory('project', row.id)"><History :size="14" />历史</button></td>
-        </tr><tr v-if="!visibleProjects.length"><td colspan="9" class="empty">当前筛选范围内没有项目</td></tr></tbody>
+        </tr><tr v-if="!visibleProjects.length" class="empty-row"><td colspan="9" class="empty">当前筛选范围内没有项目</td></tr></tbody>
       </table></div>
       <div class="table-footer">共 {{ visibleProjects.length }} 条</div>
     </section>
@@ -1075,15 +1105,15 @@ watch([() => props.active, () => props.refresh], async ([active], previous) => {
       </div>
       <div class="ledger-toolbar"><a class="button" href="/monthly/">月度预算和决算</a></div>
       <div v-if="canCreateBudget" class="ledger-toolbar"><button class="button primary" data-tutorial="total-budget" @click="openAction('budget')"><Plus :size="16" />编制新版本</button></div>
-      <div class="table-scroll" tabindex="0" role="region" aria-label="预算版本表格"><table>
+      <div class="table-scroll table-responsive" tabindex="0" role="region" aria-label="预算版本表格"><table>
         <thead><tr><th>版本</th><th>项目</th><th class="numeric">金额</th><th>调整基线</th><th>冻结时间（北京时间）</th><th>说明</th><th>状态</th><th>操作</th></tr></thead>
         <tbody><tr v-for="row in visibleBudgets" :key="row.id">
-          <td class="code">B-{{ row.id }}<p v-if="row.withdrawn" class="quiet">已撤回</p></td><td>{{ row.code }}</td><td class="numeric">{{ cash(row.amount) }}</td><td>{{ row.revises ? '修订 B-' + row.revises : row.adjusts ? '冻结基线 B-' + row.adjusts : '—' }}</td><td>{{ dateTime(row.frozenAt) }}</td>
-          <td class="text-cell">{{ row.note }}<p v-if="row.returnedReason" class="quiet">原因 {{ row.returnedReason }}</p></td>
-          <td><span class="status" :data-status="row.withdrawn ? '停用' : budgetStates[budgetState(row)]">{{ row.withdrawn ? '已撤回' : budgetStates[budgetState(row)] }}</span></td>
-          <td class="row-actions"><button v-if="row.canEdit" class="button" @click="openAction('edit-budget', row)">编辑草稿</button><button v-if="row.canRevise" class="button" @click="openAction('revise-budget', row)">从此版本修订</button><template v-if="canAccount && row.canReview"><button class="button" @click="openAction('freeze', row)">冻结</button><button class="button" @click="openAction('return-budget', row)">退回</button></template>
+          <td class="code" data-label="版本">B-{{ row.id }}<p v-if="row.withdrawn" class="quiet">已撤回</p></td><td class="cell-primary" data-label="项目">{{ row.code }}</td><td class="numeric" data-label="金额">{{ cash(row.amount) }}</td><td data-label="调整基线">{{ row.revises ? '修订 B-' + row.revises : row.adjusts ? '冻结基线 B-' + row.adjusts : '—' }}</td><td data-label="冻结时间（北京时间）">{{ dateTime(row.frozenAt) }}</td>
+          <td class="text-cell" data-label="说明">{{ row.note }}<p v-if="row.returnedReason" class="quiet">原因 {{ row.returnedReason }}</p></td>
+          <td data-label="状态"><span class="status" :data-status="row.withdrawn ? '停用' : budgetStates[budgetState(row)]">{{ row.withdrawn ? '已撤回' : budgetStates[budgetState(row)] }}</span></td>
+          <td class="row-actions" data-label="操作"><button v-if="row.canEdit" class="button" @click="openAction('edit-budget', row)">编辑草稿</button><button v-if="row.canRevise" class="button" @click="openAction('revise-budget', row)">从此版本修订</button><template v-if="canAccount && row.canReview"><button class="button" @click="openAction('freeze', row)">冻结</button><button class="button" @click="openAction('return-budget', row)">退回</button></template>
             <button v-if="row.canDelete" class="button button-quiet" @click="deleteRecord('budget', row)">撤回草稿</button><a v-if="row.monthly" class="button" :href="'/monthly/?project=' + row.project">查看月度工作</a><button class="button" data-tutorial="budget-history" @click="showHistory('budget', row.id)"><History :size="14" />版本</button></td>
-        </tr><tr v-if="!visibleBudgets.length"><td colspan="8" class="empty">当前范围内没有预算版本</td></tr></tbody>
+        </tr><tr v-if="!visibleBudgets.length" class="empty-row"><td colspan="8" class="empty">当前范围内没有预算版本</td></tr></tbody>
       </table></div>
       <div class="table-footer">共 {{ visibleBudgets.length }} 条</div>
     </section>
@@ -1100,13 +1130,13 @@ watch([() => props.active, () => props.refresh], async ([active], previous) => {
         <button v-if="search || queue || entryProject || entryFrom || entryTo" class="button" type="button" @click="resetEntryFilters"><RotateCcw :size="14" />重置</button>
       </div>
       <div v-if="canCreateEntry" class="ledger-toolbar"><button class="button primary" data-tutorial="new-entry" @click="openAction('entry')"><Plus :size="16" />填报投入</button></div>
-      <div class="table-scroll" tabindex="0" role="region" aria-label="工时费用台账表格"><table>
+      <div class="table-scroll table-responsive" tabindex="0" role="region" aria-label="工时费用台账表格"><table>
         <thead><tr><th>项目</th><th>人员</th><th>发生日期</th><th>阶段 / 任务</th><th>工作内容</th><th>发生日主部门</th><th class="numeric">工时（小时）</th><th class="numeric">预计人工成本</th><th class="numeric">费用</th><th>项目线</th><th>部门线</th><th>状态</th><th>操作</th></tr></thead>
         <tbody><tr v-for="row in visibleEntries" :key="row.id">
-          <td class="code">{{ row.projectCode }}</td><td>{{ row.author }}</td><td>{{ row.day }}</td><td>{{ row.stage }} / {{ row.task }}</td><td class="text-cell">{{ row.description }}</td>
-          <td>{{ row.department || '—' }} <span v-if="!row.ownershipConfirmed" class="status" data-status="归属待确认">待确认</span></td><td class="numeric">{{ row.hours ?? '—' }} <span v-if="row.overDailyLimit" class="status" data-status="超限">当日超限 {{ row.dayExcess ?? (row.dayMinutes / 60 - row.dayLimit / 60).toFixed(2) }} 小时</span></td><td class="numeric">{{ cash(row.laborCost) }}</td><td class="numeric">{{ cash(row.expense) }}</td>
-          <td><span class="status" :data-status="row.projectReview">{{ row.projectReview }}</span></td><td><span v-if="row.resourceReviewRequired" class="status" :data-status="row.resourceReview">{{ row.resourceReview }}</span><span v-else class="status" data-status="无需复核">无需部门复核</span></td>
-          <td><span class="status" :data-status="row.posted ? '已入账' : '待处理'">{{ row.posted ? '已入账' : '待处理' }}</span></td><td class="row-actions">
+          <td class="code cell-primary" data-label="项目">{{ row.projectCode }}</td><td data-label="人员">{{ row.author }}</td><td data-label="发生日期">{{ row.day }}</td><td data-label="阶段 / 任务">{{ row.stage }} / {{ row.task }}</td><td class="text-cell" data-label="工作内容">{{ row.description }}</td>
+          <td data-label="发生日主部门">{{ row.department || '—' }} <span v-if="!row.ownershipConfirmed" class="status" data-status="归属待确认">待确认</span></td><td class="numeric" data-label="工时（小时）">{{ row.hours ?? '—' }} <span v-if="row.overDailyLimit" class="status" data-status="超限">当日超限 {{ row.dayExcess ?? (row.dayMinutes / 60 - row.dayLimit / 60).toFixed(2) }} 小时</span></td><td class="numeric" data-label="预计人工成本">{{ cash(row.laborCost) }}</td><td class="numeric" data-label="费用">{{ cash(row.expense) }}</td>
+          <td data-label="项目线"><span class="status" :data-status="row.projectReview">{{ row.projectReview }}</span></td><td data-label="部门线"><span v-if="row.resourceReviewRequired" class="status" :data-status="row.resourceReview">{{ row.resourceReview }}</span><span v-else class="status" data-status="无需复核">无需部门复核</span></td>
+          <td data-label="状态"><span class="status" :data-status="row.posted ? '已入账' : '待处理'">{{ row.posted ? '已入账' : '待处理' }}</span></td><td class="row-actions" data-label="操作">
             <button v-if="row.edit" class="button" @click="openAction('revise', row)"><Pencil :size="14" />重提</button>
             <button v-if="row.reviewLines?.length" class="button" data-tutorial="entry-review" @click="openAction('review', row)"><ClipboardCheck :size="14" />审核</button>
             <button v-if="row.coordinate" class="button" @click="openAction('coordinate', row)">协调</button>
@@ -1116,7 +1146,7 @@ watch([() => props.active, () => props.refresh], async ([active], previous) => {
             <button class="button" @click="showHistory('entry', row.id)"><History :size="14" />版本</button>
             <details v-if="row.reviewNotes.length"><summary>审核记录</summary><p v-for="(review, i) in row.reviewNotes" :key="i">{{ review.line === 'project_review' ? '项目线' : '部门线' }}：{{ review.decision === 'approved' ? '通过' : '退回' }} {{ review.note }}</p></details>
           </td>
-        </tr><tr v-if="!visibleEntries.length"><td colspan="13" class="empty">当前范围内没有工时或费用记录</td></tr></tbody>
+        </tr><tr v-if="!visibleEntries.length" class="empty-row"><td colspan="13" class="empty">当前范围内没有工时或费用记录</td></tr></tbody>
       </table></div>
       <div class="table-footer">共 {{ visibleEntries.length }} 条</div>
     </section>
@@ -1131,35 +1161,35 @@ watch([() => props.active, () => props.refresh], async ([active], previous) => {
         <button v-if="search || costKind" class="button" type="button" @click="search = ''; costKind = ''; emit('replace-query', { cost: '' })"><RotateCcw :size="14" />重置</button>
       </div>
       <div class="ledger-toolbar"><h2>已入账成本</h2><button v-if="canAccount" class="button primary" data-tutorial="new-allocation" @click="openAction('allocate')"><Plus :size="16" />分摊间接成本</button></div>
-      <div class="table-scroll" tabindex="0" role="region" aria-label="已入账成本表格"><table>
+      <div class="table-scroll table-responsive" tabindex="0" role="region" aria-label="已入账成本表格"><table>
         <thead><tr><th>项目</th><th>成本类别</th><th>发生日期</th><th class="numeric">金额</th><th>来源</th><th>操作</th></tr></thead>
         <tbody><tr v-for="row in visibleCosts" :key="row.id">
-          <td class="code">{{ row.project__code }}<br><small>成本 #{{ row.id }}</small></td><td>{{ costKinds[row.kind] }}</td><td>{{ row.occurred_on || '—' }}</td><td class="numeric">{{ cash(row.amount) }}</td>
-          <td>{{ row.entry_id ? '投入 #' + row.entry_id : '分摊 #' + row.allocation_id }}</td>
-          <td class="row-actions"><button class="button" @click="showHistory('cost', row.id)"><History :size="14" />依据</button></td>
-        </tr><tr v-if="!visibleCosts.length"><td colspan="6" class="empty">当前范围内没有已入账成本</td></tr></tbody>
+          <td class="code cell-primary" data-label="项目">{{ row.project__code }}<br><small>成本 #{{ row.id }}</small></td><td data-label="成本类别">{{ costKinds[row.kind] }}</td><td data-label="发生日期">{{ row.occurred_on || '—' }}</td><td class="numeric" data-label="金额">{{ cash(row.amount) }}</td>
+          <td data-label="来源">{{ row.entry_id ? '投入 #' + row.entry_id : '分摊 #' + row.allocation_id }}</td>
+          <td class="row-actions" data-label="操作"><button class="button" @click="showHistory('cost', row.id)"><History :size="14" />依据</button></td>
+        </tr><tr v-if="!visibleCosts.length" class="empty-row"><td colspan="6" class="empty">当前范围内没有已入账成本</td></tr></tbody>
       </table></div>
       <div class="table-footer">共 {{ visibleCosts.length }} 条</div>
     </section>
     <section v-if="canAccount" id="allocations" class="surface ledger-panel">
       <div class="section-heading"><h2>分摊批次与待办</h2><a href="/organization/?tab=allocationRules">配置分摊规则 <ArrowUpRight :size="15" /></a></div>
-      <div class="table-scroll" tabindex="0" role="region" aria-label="分摊批次表格"><table>
+      <div class="table-scroll table-responsive" tabindex="0" role="region" aria-label="分摊批次表格"><table>
         <thead><tr><th>来源单号</th><th>成本池部门</th><th class="numeric">金额</th><th>期间</th><th>规则</th><th>状态</th><th>操作</th></tr></thead>
         <tbody><tr v-for="row in data.allocations" :key="row.id">
-          <td class="code">{{ row.reference }}</td><td>{{ row.department }}</td><td class="numeric">{{ cash(row.amount) }}</td><td>{{ row.start }} 至 {{ row.end }}</td><td>{{ optionLabel(allocationMethods, row.method) }}</td>
-          <td><span class="status" :data-status="row.status === 'pending' ? '待分摊' : '已入账'">{{ row.status === 'pending' ? '待分摊' : '已入账' }}</span></td>
-          <td class="row-actions"><button v-if="row.status === 'pending'" class="button" data-tutorial="retry-allocation" @click="openAction('allocate', row)">重新分摊</button><button v-if="row.canDelete" class="button button-quiet" @click="deleteRecord('allocation', row)">撤回草稿</button><button class="button" data-tutorial="allocation-evidence" @click="showHistory('allocation', row.id)"><History :size="14" />依据</button></td>
-        </tr><tr v-if="!data.allocations?.length"><td colspan="7" class="empty">当前公司没有分摊批次</td></tr></tbody>
+          <td class="code cell-primary" data-label="来源单号">{{ row.reference }}</td><td data-label="成本池部门">{{ row.department }}</td><td class="numeric" data-label="金额">{{ cash(row.amount) }}</td><td data-label="期间">{{ row.start }} 至 {{ row.end }}</td><td data-label="规则">{{ optionLabel(allocationMethods, row.method) }}</td>
+          <td data-label="状态"><span class="status" :data-status="row.status === 'pending' ? '待分摊' : '已入账'">{{ row.status === 'pending' ? '待分摊' : '已入账' }}</span></td>
+          <td class="row-actions" data-label="操作"><button v-if="row.status === 'pending'" class="button" data-tutorial="retry-allocation" @click="openAction('allocate', row)">重新分摊</button><button v-if="row.canDelete" class="button button-quiet" @click="deleteRecord('allocation', row)">撤回草稿</button><button class="button" data-tutorial="allocation-evidence" @click="showHistory('allocation', row.id)"><History :size="14" />依据</button></td>
+        </tr><tr v-if="!data.allocations?.length" class="empty-row"><td colspan="7" class="empty">当前公司没有分摊批次</td></tr></tbody>
       </table></div>
     </section>
     <section v-if="data.projects?.some(row => 'total' in row)" class="surface ledger-panel">
       <div class="section-heading"><h2 data-guide="closing-heading">项目决算</h2><a v-if="account.reports.includes('final')" href="/final-accounts/">查看决算报表 <ArrowUpRight :size="15" /></a></div>
-      <div class="table-scroll" tabindex="0" role="region" aria-label="项目决算表格" data-tutorial="closing-table"><table>
+      <div class="table-scroll table-responsive" tabindex="0" role="region" aria-label="项目决算表格" data-tutorial="closing-table"><table>
         <thead><tr><th>项目</th><th class="numeric">冻结预算</th><th class="numeric">已入账成本</th><th class="numeric">预填写决算</th><th class="numeric">决算差异</th><th>状态</th><th>操作</th></tr></thead>
         <tbody><tr v-for="row in data.projects.filter(item => 'total' in item)" :key="row.id">
-          <td>{{ row.code }} {{ row.name }}</td><td class="numeric">{{ cash(row.baseline) }}</td><td class="numeric">{{ cash(row.total) }}</td><td class="numeric">{{ cash(row.finalDraft?.amount) }}</td><td class="numeric">{{ cash(row.final?.difference) }}</td>
-          <td><span class="status" :data-status="row.final ? '已决算' : row.finalDraft ? '预填写' : row.baseline == null ? '预算未冻结' : '执行中'">{{ row.final ? '已决算' : row.finalDraft ? '预填写待最终确认' : row.baseline == null ? '预算未冻结' : '执行中' }}</span></td>
-          <td class="row-actions"><template v-if="canAccount && !row.final && row.baseline != null && row.ownershipConfirmed"><button class="button" data-tutorial="final-draft" @click="openAction('final-draft', row)">{{ row.finalDraft ? '更新预填写' : '预填写' }}</button><button v-if="row.finalDraft" class="button" data-tutorial="final-close" @click="openAction('close', row)"><Check :size="14" />最终确认</button></template><button v-if="canAccount && row.finalDraft && !row.final && row.finalDraft.id" class="button button-quiet" @click="deleteRecord('final-draft', { id: row.finalDraft.id })">撤回预填写</button><button v-if="row.final" class="button" @click="showHistory('final', row.final.id)"><History :size="14" />依据</button></td>
+          <td class="cell-primary" data-label="项目">{{ row.code }} {{ row.name }}</td><td class="numeric" data-label="冻结预算">{{ cash(row.baseline) }}</td><td class="numeric" data-label="已入账成本">{{ cash(row.total) }}</td><td class="numeric" data-label="预填写决算">{{ cash(row.finalDraft?.amount) }}</td><td class="numeric" data-label="决算差异">{{ cash(row.final?.difference) }}</td>
+          <td data-label="状态"><span class="status" :data-status="row.final ? '已决算' : row.finalDraft ? '预填写' : row.baseline == null ? '预算未冻结' : '执行中'">{{ row.final ? '已决算' : row.finalDraft ? '预填写待最终确认' : row.baseline == null ? '预算未冻结' : '执行中' }}</span></td>
+          <td class="row-actions" data-label="操作"><template v-if="canAccount && !row.final && row.baseline != null && row.ownershipConfirmed"><button class="button" data-tutorial="final-draft" @click="openAction('final-draft', row)">{{ row.finalDraft ? '更新预填写' : '预填写' }}</button><button v-if="row.finalDraft" class="button" data-tutorial="final-close" @click="openAction('close', row)"><Check :size="14" />最终确认</button></template><button v-if="canAccount && row.finalDraft && !row.final && row.finalDraft.id" class="button button-quiet" @click="deleteRecord('final-draft', { id: row.finalDraft.id })">撤回预填写</button><button v-if="row.final" class="button" @click="showHistory('final', row.final.id)"><History :size="14" />依据</button></td>
         </tr></tbody>
       </table></div>
     </section>
@@ -1188,13 +1218,14 @@ watch([() => props.active, () => props.refresh], async ([active], previous) => {
       <p v-if="reportData" class="quiet" role="note">{{ reportData.totalsNote }} CSV 的合计行也按同样口径分组，明细行与合计行通过「记录类型」区分。</p>
       <p v-if="reportData?.laborBreakdownRestricted" class="quiet" role="note">包含可识别个人成本的范围，实际成本金额受逐人金额权限限制。</p>
       <p v-if="reportData?.rateBasisRestricted" class="quiet" role="note">同时具备费率和逐人金额权限时可查看计价工时。</p>
-      <div v-if="reportData" class="table-scroll" tabindex="0" role="region" :aria-label="route.label + '报表表格'"><table>
+      <div v-if="reportData" class="table-scroll table-responsive" tabindex="0" role="region" :aria-label="route.label + '报表表格'"><table>
         <thead><tr><th v-for="[key, label] in reportsColumns[reportKind]" :key="key" :class="{ numeric: numericFields.has(key) }">{{ label }}</th><th v-if="reportData.sourcesAvailable">来源与审批</th><th v-if="role !== 'management'">历史</th></tr></thead>
-        <tbody><tr v-for="(row, index) in reportData.rows" :key="row.id ?? index">
-          <td v-for="[key] in reportsColumns[reportKind]" :key="key" :class="{ numeric: numericFields.has(key), code: key === 'code' }">
+        <tbody><tr v-for="(row, index) in reportData.rows" :key="row.id ?? index" :class="{ 'is-expanded': expandedReportRows.has(reportRowKey(index)) }">
+          <td v-for="[key, label] in reportsColumns[reportKind]" :key="key" :data-label="label" :class="[{ numeric: numericFields.has(key), code: key === 'code', 'cell-primary': key === reportsHead[reportKind] }, { 'cell-extra': !(reportsPrimary[reportKind] || []).includes(key) }]">
             <span v-if="key === 'status'" class="status" :data-status="rowValue(row, key)">{{ rowValue(row, key) }}</span><template v-else>{{ rowValue(row, key) }}</template>
+            <button v-if="key === reportsHead[reportKind] && reportHasExtra" type="button" class="mobile-row-toggle" :aria-expanded="expandedReportRows.has(reportRowKey(index))" @click="toggleReportRow(index)">{{ expandedReportRows.has(reportRowKey(index)) ? '收起字段' : '展开全部字段' }}</button>
           </td>
-          <td v-if="reportData.sourcesAvailable" class="drill-cell"><details v-if="row.sources.length">
+          <td v-if="reportData.sourcesAvailable" class="drill-cell cell-extra" data-label="来源与审批"><details v-if="row.sources.length">
             <summary>{{ row.sources.length }} 条来源</summary>
             <div v-for="source in row.sources" :key="source.costId" class="source-row">
               <span>成本 #{{ source.costId }} · {{ source.occurredOn || '期间未记录' }}</span><span v-if="source.amount != null">{{ cash(source.amount) }}</span>
@@ -1203,13 +1234,13 @@ watch([() => props.active, () => props.refresh], async ([active], previous) => {
               <button v-if="source.canViewAllocation" class="text-button" @click="showHistory('allocation', source.allocationId)">分摊依据</button>
             </div>
           </details><span v-else>—</span></td>
-          <td v-if="role !== 'management'" class="row-actions">
+          <td v-if="role !== 'management'" class="row-actions cell-extra" data-label="历史">
             <button v-if="reportKind === 'allocation'" class="button" @click="showHistory('allocation', row.id)"><History :size="14" />历史</button>
             <button v-else-if="reportKind === 'budget' && row.budgetId" class="button" @click="showHistory('budget', row.budgetId)"><History :size="14" />历史</button>
             <button v-else-if="reportKind === 'final' && row.finalId" class="button" @click="showHistory('final', row.finalId)"><History :size="14" />历史</button>
             <button v-else-if="reportKind === 'project'" class="button" @click="showHistory('project', row.id)"><History :size="14" />历史</button><span v-else>—</span>
           </td>
-        </tr><tr v-if="!reportData.rows.length"><td :colspan="reportsColumns[reportKind].length + Number(reportData.sourcesAvailable) + Number(role !== 'management')" class="empty">筛选范围内没有记录</td></tr></tbody>
+        </tr><tr v-if="!reportData.rows.length" class="empty-row"><td :colspan="reportsColumns[reportKind].length + Number(reportData.sourcesAvailable) + Number(role !== 'management')" class="empty">筛选范围内没有记录</td></tr></tbody>
       </table></div>
       <div v-if="reportData" class="table-footer">共 {{ reportData.rows.length }} 条汇总记录</div>
     </section>
@@ -1228,18 +1259,18 @@ watch([() => props.active, () => props.refresh], async ([active], previous) => {
         <button v-if="canEditTab" class="button primary" data-tutorial="org-new" @click="openEntity(selectedTab[2])"><Plus :size="15" />新增{{ selectedTab[1] }}</button>
         <a v-if="admin && orgTab === 'staff'" class="button" :href="staffAdminUrl">登录账号 <ArrowUpRight :size="15" /></a>
       </div>
-      <div class="table-scroll" tabindex="0" role="region" :aria-label="selectedTab[1] + '表格'"><table>
+      <div class="table-scroll table-responsive" tabindex="0" role="region" :aria-label="selectedTab[1] + '表格'"><table>
         <thead><tr><th v-for="key in selectedTab[3]" :key="key" :class="{ numeric: numericFields.has(key) }">{{ columnLabels[key] || key }}</th><th v-if="canEditTab || orgTab === 'rates'">操作</th></tr></thead>
-        <tbody><tr v-for="row in orgRows" :key="row.id"><td v-for="key in selectedTab[3]" :key="key" :class="{ numeric: numericFields.has(key) }">
+        <tbody><tr v-for="row in orgRows" :key="row.id"><td v-for="key in selectedTab[3]" :key="key" :data-label="columnLabels[key] || key" :class="[{ numeric: numericFields.has(key), 'cell-primary': key === selectedTab[3][0] }]">
           <template v-if="key === 'treeName'"><span class="tree-cell" :style="{ paddingInlineStart: `${row.level * 1.15}rem` }"><button v-if="organization.departments.some(item => item.parent === row.id)" class="text-button tree-toggle" :aria-expanded="!collapsedDepartments.has(row.id)" :aria-label="`${collapsedDepartments.has(row.id) ? '展开' : '折叠'}${row.name}`" @click="toggleDepartment(row.id)">{{ collapsedDepartments.has(row.id) ? '▸' : '▾' }}</button><span v-else class="tree-toggle" aria-hidden="true"></span>{{ row.name }}</span></template>
           <span v-else-if="key === 'active'" class="status" :data-status="row.active ? '启用' : '停用'">{{ row.active ? '启用' : '停用' }}</span>
           <template v-else>{{ orgCell(row, key) }}</template>
-        </td><td v-if="canEditTab || orgTab === 'rates'" class="row-actions">
+        </td><td v-if="canEditTab || orgTab === 'rates'" class="row-actions" data-label="操作">
           <button v-if="canEditTab && orgTab !== 'rates' && !(orgTab === 'departments' && row.legacy) && !(orgTab === 'projects' && row.closed && row.ownershipConfirmed)" class="button" @click="openEntity(selectedTab[2], row)"><Pencil :size="14" />维护</button>
           <button v-if="deleteableForRole(selectedTab[2]) && !(orgTab === 'projects' && row.closed) && !(orgTab === 'departments' && row.legacy)" class="button button-quiet" @click="deleteRecord(selectedTab[2], row)">撤回草稿</button>
           <button v-if="orgTab === 'rates' || orgTab === 'allocationRules'" class="button" @click="showHistory(orgTab === 'rates' ? 'rate' : 'allocation_rule', row.id)"><History :size="14" />版本</button>
           <button v-if="admin && ['departmentScopes', 'managementScopes'].includes(orgTab)" class="button" @click="revokeScope(orgTab, row)">撤销</button>
-        </td></tr><tr v-if="!orgRows.length"><td :colspan="selectedTab[3].length + Number(canEditTab || orgTab === 'rates')" class="empty">当前范围内暂无记录</td></tr></tbody>
+        </td></tr><tr v-if="!orgRows.length" class="empty-row"><td :colspan="selectedTab[3].length + Number(canEditTab || orgTab === 'rates')" class="empty">当前范围内暂无记录</td></tr></tbody>
       </table></div>
       <div class="table-footer">共 {{ orgRows.length }} 条</div>
     </section>
@@ -1249,27 +1280,27 @@ watch([() => props.active, () => props.refresh], async ([active], previous) => {
     <h1 class="sr-only">系统管理</h1>
     <section class="surface ledger-panel">
       <div class="section-heading"><h2 data-guide="system-users-heading">系统账号和业务角色</h2><a class="button" :href="staffAdminUrl">维护账号 <ArrowUpRight :size="15" /></a></div>
-      <div class="table-scroll" tabindex="0" role="region" aria-label="系统账号表格" data-tutorial="system-users"><table>
+      <div class="table-scroll table-responsive" tabindex="0" role="region" aria-label="系统账号表格" data-tutorial="system-users"><table>
         <thead><tr><th>登录账号</th><th>姓名</th><th>业务角色</th><th>所属公司</th><th>状态</th><th>账号管理</th></tr></thead>
         <tbody><tr v-for="user in systemData.users" :key="user.id">
-          <td class="code">{{ user.username }}</td><td>{{ user.name }}</td><td>{{ user.superuser ? '系统管理员' : user.role ? businessRoleName(user.role) : '未配置' }}</td><td>{{ user.company || '—' }}</td>
-          <td><span class="status" :data-status="user.active ? '启用' : '停用'">{{ user.active ? '启用' : '停用' }}</span></td>
-          <td class="row-actions"><a class="button" :href="staffAdminUrl + user.id + '/change/'">账号和密码</a></td>
-        </tr><tr v-if="!systemData.users.length"><td colspan="6" class="empty">当前范围内没有账号</td></tr></tbody>
+          <td class="code" data-label="登录账号">{{ user.username }}</td><td class="cell-primary" data-label="姓名">{{ user.name }}</td><td data-label="业务角色">{{ user.superuser ? '系统管理员' : user.role ? businessRoleName(user.role) : '未配置' }}</td><td data-label="所属公司">{{ user.company || '—' }}</td>
+          <td data-label="状态"><span class="status" :data-status="user.active ? '启用' : '停用'">{{ user.active ? '启用' : '停用' }}</span></td>
+          <td class="row-actions" data-label="账号管理"><a class="button" :href="staffAdminUrl + user.id + '/change/'">账号和密码</a></td>
+        </tr><tr v-if="!systemData.users.length" class="empty-row"><td colspan="6" class="empty">当前范围内没有账号</td></tr></tbody>
       </table></div>
       <div class="table-footer">共 {{ systemData.users.length }} 个账号</div>
     </section>
     <section class="surface ledger-panel">
       <div class="section-heading"><h2>菜单和报表角色授权</h2></div>
-      <div class="table-scroll" tabindex="0" role="region" aria-label="角色授权表格"><table><thead><tr><th>入口</th><th>授权角色</th></tr></thead><tbody>
-        <tr v-for="item in systemData.menus" :key="item.id"><td>{{ item.id === 'home' ? homeLabel : item.name }}</td><td>{{ item.roles.map(businessRoleName).join('、') }}</td></tr>
-        <tr v-for="item in systemData.reports" :key="item.id"><td>{{ item.name }}</td><td>{{ item.roles.map(businessRoleName).join('、') }}</td></tr>
+      <div class="table-scroll table-responsive" tabindex="0" role="region" aria-label="角色授权表格"><table><thead><tr><th>入口</th><th>授权角色</th></tr></thead><tbody>
+        <tr v-for="item in systemData.menus" :key="item.id"><td class="cell-primary" data-label="入口">{{ item.id === 'home' ? homeLabel : item.name }}</td><td data-label="授权角色">{{ item.roles.map(businessRoleName).join('、') }}</td></tr>
+        <tr v-for="item in systemData.reports" :key="item.id"><td class="cell-primary" data-label="入口">{{ item.name }}</td><td data-label="授权角色">{{ item.roles.map(businessRoleName).join('、') }}</td></tr>
       </tbody></table></div>
     </section>
     <section class="surface ledger-panel">
       <div class="section-heading"><h2>操作权限和字典</h2></div>
-      <div class="table-scroll" tabindex="0" role="region" aria-label="操作权限表格"><table><thead><tr><th>操作</th><th>授权角色</th></tr></thead><tbody>
-        <tr v-for="item in systemData.operations" :key="item.id"><td>{{ item.id }}</td><td>{{ item.roles.map(businessRoleName).join('、') }}</td></tr>
+      <div class="table-scroll table-responsive" tabindex="0" role="region" aria-label="操作权限表格"><table><thead><tr><th>操作</th><th>授权角色</th></tr></thead><tbody>
+        <tr v-for="item in systemData.operations" :key="item.id"><td class="cell-primary" data-label="操作">{{ item.id }}</td><td data-label="授权角色">{{ item.roles.map(businessRoleName).join('、') }}</td></tr>
       </tbody></table></div>
       <div class="ledger-toolbar"><a href="/organization/?tab=stages">项目阶段（{{ systemData.dictionary.projectStages.length }}）</a><a href="/organization/?tab=expenseCategories">费用类别（{{ systemData.dictionary.expenseCategories.length }}）</a></div>
     </section>
@@ -1283,7 +1314,7 @@ watch([() => props.active, () => props.refresh], async ([active], previous) => {
       <form class="report-filters" @submit.prevent="savePlanLimits"><label>月成本计划建议下限（元，留空恢复默认）<input v-model.number="monthlyPlanMin" type="number" min="0" step="0.01"></label><label>建议上限（元，留空恢复默认）<input v-model.number="monthlyPlanMax" type="number" min="0" step="0.01"></label><button class="button primary" type="submit">保存月计划提示区间</button><span class="field-hint">仅作软提醒，不阻断小额月份或收尾月份保存。</span></form>
       <div v-if="systemData.testDataWarnings?.length" class="notice role-error" role="alert"><strong>发现疑似未归档的测试项目</strong><p v-for="item in systemData.testDataWarnings" :key="item.id">{{ item.code }} · {{ item.name }}</p><p>请核对合同、冻结预算、投入和成本后，使用 remediation 管理命令归档并保留审计。</p></div>
       <div v-if="systemData.missingRateStaff?.length" class="notice" role="status"><strong>缺少唯一有效费率的人员</strong><p v-for="item in systemData.missingRateStaff" :key="item.user">{{ item.name }}（{{ item.username }}）{{ item.rates > 1 ? '存在重叠费率' : '无当前有效费率' }}</p><p>工时审核入账和按费率预测会被明确拦截；请在「有效费率」中维护，或在修复命令中显式确认默认费率。</p></div>
-      <div class="table-scroll" tabindex="0" role="region" aria-label="系统参数表格"><table><thead><tr><th>参数</th><th>值</th><th>更新于（北京时间）</th></tr></thead><tbody><tr v-for="item in systemData.parameters" :key="item.key"><td>{{ item.label }}</td><td>{{ orgRowLabel(item.value) }}</td><td>{{ dateTime(item.updated_at) }}</td></tr></tbody></table></div>
+      <div class="table-scroll table-responsive" tabindex="0" role="region" aria-label="系统参数表格"><table><thead><tr><th>参数</th><th>值</th><th>更新于（北京时间）</th></tr></thead><tbody><tr v-for="item in systemData.parameters" :key="item.key"><td class="cell-primary" data-label="参数">{{ item.label }}</td><td data-label="值">{{ orgRowLabel(item.value) }}</td><td data-label="更新于（北京时间）">{{ dateTime(item.updated_at) }}</td></tr></tbody></table></div>
     </section>
     <section class="surface ledger-panel" data-tutorial="system-log">
       <div class="section-heading"><h2>操作日志与统一审计</h2></div>

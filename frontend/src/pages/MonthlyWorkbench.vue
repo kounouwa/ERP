@@ -304,8 +304,8 @@ function variance(key) {
         <div class="section-heading"><div><h2>{{ month }} 月度决算</h2><p>{{ statuses[final.review.status] }}</p></div></div>
         <ol v-if="account.role === 'lead'" class="monthly-steps"><li>协调工时、费用和收入凭据</li><li>核对冻结预算与已入账实际</li><li>填写差额原因并提交</li></ol>
         <ol v-else class="monthly-steps"><li>完成投入入账和收入确认</li><li>核对差额原因与依据</li><li>确认或退回本月决算</li></ol>
-        <div class="table-scroll" tabindex="0" role="region" aria-label="预算实际对照"><table class="monthly-comparison"><thead><tr><th>项目</th><th>冻结预算</th><th>已确认 / 已入账实际</th><th>差额</th><th v-if="final.estimate">成本估算</th></tr></thead>
-          <tbody><tr v-for="[key,label] in comparisonRows" :key="key"><th scope="row">{{ label }}</th><td>{{ value(final.budget, key) }}</td><td>{{ value(final.actual, key) }}</td><td>{{ variance(key) }}</td><td v-if="final.estimate">{{ value(final.estimate, key) }}</td></tr></tbody></table></div>
+        <div class="table-scroll table-responsive" tabindex="0" role="region" aria-label="预算实际对照"><table class="monthly-comparison"><thead><tr><th>项目</th><th>冻结预算</th><th>已确认 / 已入账实际</th><th>差额</th><th v-if="final.estimate">成本估算</th></tr></thead>
+          <tbody><tr v-for="[key,label] in comparisonRows" :key="key"><th scope="row" class="cell-primary">{{ label }}</th><td data-label="冻结预算">{{ value(final.budget, key) }}</td><td data-label="已确认 / 已入账实际">{{ value(final.actual, key) }}</td><td data-label="差额">{{ variance(key) }}</td><td v-if="final.estimate" data-label="成本估算">{{ value(final.estimate, key) }}</td></tr></tbody></table></div>
         <p v-if="final.budget">冻结比较依据 #{{ final.budgetId }} · 预算软件收入 {{ money(final.budget.software) }} · 硬件收入 {{ money(final.budget.hardware) }}。</p>
         <p>实际依据　收入确认及冲销 {{ final.counts.revenueRecords }} 笔 · 成本入账 {{ final.counts.costRecords }} 笔。实际直接成本取已入账直接费用。</p>
         <p v-if="final.actual.cost == null">当前权限下隐藏涉及个人金额的成本和毛利。</p>

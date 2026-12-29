@@ -23,13 +23,15 @@ from .deletions import delete_draft, delete_instance
 from .models import (
     ActionLog, Allocation, AllocationRule, Budget, CompletionForecast, Cost, Entry,
     ExpenseCategory, FinalAccount, FinalAccountDraft, FinancialVersion, Project, ProjectAssignment,
-    ProjectMilestone, ProjectMonthlyPlan, ProjectStage, ProjectTask, Review, Role, SystemParameter, UsageGuideResult,
+    ProjectMilestone, ProjectMonthlyPlan, ProjectStage, ProjectTask, Review, Role, StaffProfile, SystemParameter,
+    UsageGuideResult,
 )
 from .organization import mutate as mutate_organization, organization_data
 from .reports import REPORTS, parse_filters, response as report_response
 from .locking import lock_project, serialize_sqlite_write
 from .services import (
     ADMIN_ROLE, access_profile, allows_person_amounts, allows_rates, applicable_staff_rates, approved,
+    authorized_departments,
     budget_warning_percent, daily_limit_error, daily_minutes_limit, effective_department,
     can_publish_project_actual, contributor_counts, employee_company, entries_for, entry_review_logs, financial_projects,
     money, project_roles, projects_for,
@@ -277,7 +279,7 @@ def entry_quota(request, profile):
 
 @business_view("GET")
 def workbench(request, profile):
-    """Compact role workbench counts plus today's and this month's personal time."""
+    """Compact role workbench counts plus personal home panels for member/resource roles."""
     user = request.user
     today = timezone.localdate()
     month_start = today.replace(day=1)
@@ -290,11 +292,22 @@ def workbench(request, profile):
     logs = entry_review_logs(pending_entries)
     delegate_enabled = project_delegate_review_enabled()
     project_reviews = resource_reviews = 0
+    pending_review_items = []
     for entry in pending_entries:
         lines = review_lines(entry, user, profile,
                              logs.get(f"entry:{entry.pk}", ([], []))[1], delegate_enabled)
         project_reviews += "project_review" in lines
         resource_reviews += "resource_review" in lines
+        if profile.role == Role.RESOURCE and ("project_review" in lines or "resource_review" in lines):
+            pending_review_items.append({
+                "id": entry.pk, "day": entry.day.isoformat(),
+                "author": entry.author.first_name or entry.author.get_username(),
+                "projectCode": entry.project.code, "projectName": entry.project.name,
+                "hours": format(entry_minutes(entry.minutes, entry.imported_hours) / 60, ".2f"),
+                "lines": lines,
+            })
+    pending_review_items.sort(key=lambda item: (item["day"], item["id"]), reverse=True)
+    pending_review_items = pending_review_items[:6]
     returned_entries = sum(1 for entry in pending_entries
                            if entry.author_id == user.pk and Review.RETURNED in (entry.project_review, entry.resource_review))
     my_open_entries = sum(1 for entry in pending_entries if entry.author_id == user.pk)
@@ -319,6 +332,67 @@ def workbench(request, profile):
     assigned_projects = projects_for(user, profile).filter(archived=False).count()
     limit = daily_minutes_limit()
     used_today = entry_day_total(user.pk, today)
+    home = None
+    if profile.role in (Role.MEMBER, Role.RESOURCE):
+        status_labels = {"pending": "待审核", "toPost": "待入账", "posted": "已入账", "returned": "被退回"}
+
+        def own_status(entry):
+            if entry.posted:
+                return "posted"
+            if Review.RETURNED in (entry.project_review, entry.resource_review):
+                return "returned"
+            if entry.ownership_confirmed and approved(entry):
+                return "toPost"
+            return "pending"
+
+        month_daily = {}
+        entry_status = {"pending": 0, "toPost": 0, "posted": 0, "returned": 0}
+        for entry in month_rows.select_related("project"):
+            minutes = entry_minutes(entry.minutes, entry.imported_hours)
+            month_daily[entry.day] = month_daily.get(entry.day, Decimal(0)) + minutes
+            entry_status[own_status(entry)] += 1
+        recent = list(Entry.objects.filter(author=user, withdrawn=False).select_related("project")
+                      .order_by("-day", "-pk")[:5])
+        recent_logs = entry_review_logs(recent)
+        recent_entries = []
+        for entry in recent:
+            status = own_status(entry)
+            _, current_logs = recent_logs.get(f"entry:{entry.pk}", ([], []))
+            return_note = ""
+            if status == "returned":
+                for log in reversed(current_logs):
+                    details = log.details or {}
+                    if details.get("decision") == Review.RETURNED and details.get("note"):
+                        return_note = details["note"]
+                        break
+            recent_entries.append({
+                "id": entry.pk, "day": entry.day.isoformat(),
+                "project": entry.project_id, "projectCode": entry.project.code, "projectName": entry.project.name,
+                "hours": format(entry_minutes(entry.minutes, entry.imported_hours) / 60, ".2f"),
+                "status": status, "statusLabel": status_labels[status], "returnNote": return_note,
+            })
+        home = {
+            "monthDaily": [{"day": day.isoformat(), "minutes": int(minutes)}
+                           for day, minutes in sorted(month_daily.items())],
+            "entryStatus": entry_status,
+            "recentEntries": recent_entries,
+        }
+        if profile.role == Role.RESOURCE:
+            department_ids = authorized_departments(profile)
+            staff_count = 0
+            if department_ids:
+                staff_count = StaffProfile.objects.filter(
+                    Q(home_department_id__in=department_ids) |
+                    Q(user__appointments__department_id__in=department_ids),
+                    user__is_active=True,
+                ).distinct().count()
+            lead_projects = projects_for(user, profile).filter(archived=False).filter(
+                Q(lead=user) | Q(alternate=user)).count()
+            home["reviewQueue"] = pending_review_items
+            home["orgSummary"] = {
+                "departments": len(department_ids), "staff": staff_count,
+                "leadProjects": lead_projects,
+            }
     return JsonResponse({
         "role": profile.role, "month": month_start.isoformat()[:7],
         "daily": {"limitMinutes": limit, "usedMinutes": int(used_today),
@@ -332,6 +406,7 @@ def workbench(request, profile):
             "assignedProjects": assigned_projects,
             "myMonthHours": format(month_minutes / 60, ".2f"),
         },
+        "home": home,
     })
 
 

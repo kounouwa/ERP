@@ -26,7 +26,7 @@ const total = computed(() => {
 </script>
 
 <template>
-  <div class="table-scroll annual-budget-scroll" tabindex="0" role="region" aria-label="全年预算明细" data-guide="monthly-budget-year">
+  <p class="scroll-hint">左右滑动查看全部月度列。</p><div class="table-scroll annual-budget-scroll scroll-x" tabindex="0" role="region" aria-label="全年预算明细" data-guide="monthly-budget-year">
     <table class="annual-budget-table" aria-label="全年预算明细，单位元">
       <thead>
         <tr><th rowspan="2" scope="col">月份</th><th colspan="2" scope="colgroup">收入预算</th><th colspan="3" scope="colgroup">成本预算</th><th colspan="4" scope="colgroup">月度汇总</th><th rowspan="2" scope="col">编制状态</th></tr>

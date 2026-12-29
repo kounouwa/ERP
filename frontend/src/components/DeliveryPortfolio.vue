@@ -15,6 +15,13 @@ const detailLoading = ref(false)
 const profileForm = reactive({ businessLine: '', grade: 'C', priority: 'medium', health: 'green', deliveryStatus: 'in_progress' })
 const saving = ref(false)
 const filters = reactive({ q: '', health: '', grade: '', status: '' })
+const expandedRows = ref(new Set())
+function toggleRow(id) {
+  const next = new Set(expandedRows.value)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
+  expandedRows.value = next
+}
 const filtered = computed(() => {
   const rows = data.value?.projects || []
   const q = filters.q.trim().toLowerCase()
@@ -124,20 +131,21 @@ onMounted(load)
                 <button type="button" class="pms-btn small" @click="Object.assign(filters, { q: '', health: '', grade: '', status: '' })">重置</button>
               </div>
               <div v-if="!filtered.length" class="pms-empty">没有符合筛选条件的项目。</div>
-              <div v-else class="pms-table-scroll">
+              <div v-else class="pms-table-scroll table-responsive">
                 <table class="pms-table">
                   <thead><tr><th>项目名称</th><th>等级 / 业务线</th><th>项目经理</th><th>交付状态</th><th>优先级</th><th>交付健康</th><th>总体进度</th><th>任务</th><th>周期</th><th>操作</th></tr></thead>
-                  <tbody><tr v-for="row in filtered" :key="row.id">
-                    <td><div class="pms-entity-title"><strong>{{ row.title }}</strong><small>{{ row.code }} · 当前节点：{{ row.progress.currentNode?.name || '—' }}</small><span v-if="row.needsAttention" class="pms-badge tone-amber">需要关注</span></div></td>
-                    <td><span class="pms-badge" :class="`tone-${badgeClass(row.grade)}`">{{ row.gradeLabel }}</span><small class="pms-cell-note">{{ row.businessLine || row.department || '—' }}</small></td>
-                    <td>{{ row.lead?.name || '未指定' }}</td>
-                    <td><span class="pms-badge" :class="`tone-${badgeClass(row.deliveryStatus)}`">{{ row.deliveryStatusLabel }}</span></td>
-                    <td><span class="pms-badge" :class="`tone-${badgeClass(row.priority)}`">{{ row.priorityLabel }}</span></td>
-                    <td><span class="pms-badge" :class="`tone-${badgeClass(row.health)}`">{{ row.healthLabel }}</span></td>
-                    <td><div class="pms-progress-cell"><div class="pms-progress-line"><span :style="{ width: row.progress.percent + '%' }"></span></div><small>{{ row.progress.percent }}%</small></div></td>
-                    <td>{{ row.taskOpen }} / {{ row.taskTotal }}<span v-if="row.overdueTasks" class="pms-overdue-text">逾期 {{ row.overdueTasks }}</span></td>
-                    <td><small>{{ fmtDate(row.startsOn) }}<br>至 {{ fmtDate(row.endsOn) }}</small></td>
-                    <td><button type="button" class="pms-link-button" @click="openProject(row.id)">详情 →</button></td>
+                  <tbody><tr v-for="row in filtered" :key="row.id" :class="{ 'is-expanded': expandedRows.has(row.id) }">
+                    <td class="cell-primary" data-label="项目名称"><div class="pms-entity-title"><strong>{{ row.title }}</strong><small>{{ row.code }} · 当前节点：{{ row.progress.currentNode?.name || '—' }}</small><span v-if="row.needsAttention" class="pms-badge tone-amber">需要关注</span></div>
+                      <button type="button" class="mobile-row-toggle" :aria-expanded="expandedRows.has(row.id)" @click="toggleRow(row.id)">{{ expandedRows.has(row.id) ? '收起更多' : '展开更多' }}</button></td>
+                    <td class="cell-extra" data-label="等级 / 业务线"><span class="pms-badge" :class="`tone-${badgeClass(row.grade)}`">{{ row.gradeLabel }}</span><small class="pms-cell-note">{{ row.businessLine || row.department || '—' }}</small></td>
+                    <td class="cell-extra" data-label="项目经理">{{ row.lead?.name || '未指定' }}</td>
+                    <td data-label="交付状态"><span class="pms-badge" :class="`tone-${badgeClass(row.deliveryStatus)}`">{{ row.deliveryStatusLabel }}</span></td>
+                    <td class="cell-extra" data-label="优先级"><span class="pms-badge" :class="`tone-${badgeClass(row.priority)}`">{{ row.priorityLabel }}</span></td>
+                    <td data-label="交付健康"><span class="pms-badge" :class="`tone-${badgeClass(row.health)}`">{{ row.healthLabel }}</span></td>
+                    <td data-label="总体进度"><div class="pms-progress-cell"><div class="pms-progress-line"><span :style="{ width: row.progress.percent + '%' }"></span></div><small>{{ row.progress.percent }}%</small></div></td>
+                    <td class="cell-extra" data-label="任务">{{ row.taskOpen }} / {{ row.taskTotal }}<span v-if="row.overdueTasks" class="pms-overdue-text">逾期 {{ row.overdueTasks }}</span></td>
+                    <td class="cell-extra" data-label="周期"><small>{{ fmtDate(row.startsOn) }}<br>至 {{ fmtDate(row.endsOn) }}</small></td>
+                    <td data-label="操作"><button type="button" class="pms-link-button" @click="openProject(row.id)">详情 →</button></td>
                   </tr></tbody>
                 </table>
               </div>

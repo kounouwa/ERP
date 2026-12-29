@@ -130,15 +130,15 @@ onMounted(load)
       <section class="pms-card">
         <div v-if="loading" class="pms-loading">正在加载迭代计划…</div>
         <div v-else-if="!rows.length" class="pms-empty"><strong>暂无迭代计划</strong><p>点击「新建迭代」，将故事、任务、负责人和版本组织到一个交付周期中。</p></div>
-        <div v-else class="pms-table-scroll"><table class="pms-table">
+        <div v-else class="pms-table-scroll table-responsive"><table class="pms-table">
           <thead><tr><th>迭代名称 / 目标</th><th>所属项目</th><th>系统与版本</th><th>负责人</th><th>排期</th><th>状态</th><th>故事进度</th><th>任务</th><th>操作</th></tr></thead>
           <tbody><tr v-for="row in rows" :key="row.id">
-            <td><div class="pms-entity-title"><strong>{{ row.name }}</strong><small>{{ row.key }} · {{ row.goal || '未填写迭代目标' }}</small></div></td>
-            <td>{{ row.project?.name || '独立迭代' }}</td><td>{{ row.system?.name || '—' }}<small class="pms-cell-note">{{ row.version?.name || '未关联版本' }}</small></td>
-            <td>{{ row.owner?.name || '未指定' }}</td><td><small>{{ fmtDate(row.startDate) }}<br>至 {{ fmtDate(row.endDate) }}</small></td>
-            <td><span class="pms-badge" :class="`tone-${badgeClass(row.status)}`">{{ row.statusLabel }}</span></td>
-            <td><div class="pms-progress-cell"><div class="pms-progress-line"><span :style="{ width: row.storyPercent + '%' }"></span></div><small>{{ row.storyCompleted }} / {{ row.storyTotal }}</small></div></td>
-            <td>{{ row.taskDone }} / {{ row.taskTotal }}</td><td><button type="button" class="pms-link-button" @click="openIteration(row.id)">详情 →</button></td>
+            <td class="cell-primary" data-label="迭代名称 / 目标"><div class="pms-entity-title"><strong>{{ row.name }}</strong><small>{{ row.key }} · {{ row.goal || '未填写迭代目标' }}</small></div></td>
+            <td data-label="所属项目">{{ row.project?.name || '独立迭代' }}</td><td data-label="系统与版本">{{ row.system?.name || '—' }}<small class="pms-cell-note">{{ row.version?.name || '未关联版本' }}</small></td>
+            <td data-label="负责人">{{ row.owner?.name || '未指定' }}</td><td data-label="排期"><small>{{ fmtDate(row.startDate) }}<br>至 {{ fmtDate(row.endDate) }}</small></td>
+            <td data-label="状态"><span class="pms-badge" :class="`tone-${badgeClass(row.status)}`">{{ row.statusLabel }}</span></td>
+            <td data-label="故事进度"><div class="pms-progress-cell"><div class="pms-progress-line"><span :style="{ width: row.storyPercent + '%' }"></span></div><small>{{ row.storyCompleted }} / {{ row.storyTotal }}</small></div></td>
+            <td data-label="任务">{{ row.taskDone }} / {{ row.taskTotal }}</td><td data-label="操作"><button type="button" class="pms-link-button" @click="openIteration(row.id)">详情 →</button></td>
           </tr></tbody>
         </table></div>
       </section>
