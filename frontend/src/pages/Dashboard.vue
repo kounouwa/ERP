@@ -6,7 +6,6 @@ import {homeLabel,money} from '../data'
 import ForecastPanel from './ForecastPanel.vue'
 import RevenuePanel from './RevenuePanel.vue'
 import MonthlyTasks from './MonthlyTasks.vue'
-import DeliveryWorkbench from '../components/DeliveryWorkbench.vue'
 import RoleWorkbench from '../components/RoleWorkbench.vue'
 const props=defineProps({account:Object,data:Object,active:Boolean,refresh:Number,search:String}),today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai'}).format(new Date()),d=today()
 const filters=ref({project:'',year:d.slice(0,4),month:d.slice(5,7)}),report=ref(null),loading=ref(false),error=ref(''),options=ref([]);let seq=0
@@ -14,7 +13,6 @@ const canRead=computed(()=>props.account.role!=='management'&&props.account.repo
 const canForecast=computed(()=>['lead','finance','admin'].includes(props.account.role))
 const role=computed(()=>props.account.role)
 const showFinanceOverview=computed(()=>!['member','resource'].includes(role.value))
-const showDeliveryWorkbench=computed(()=>Boolean(props.account?.superuser))
 const projects=computed(()=>{const m=new Map((props.data?.projects||[]).map(x=>[String(x.id),x]));return rows.value.map(x=>Object.assign({},m.get(String(x.id)),x))}),period=computed(()=>filters.value.year+'年'+(filters.value.month?Number(filters.value.month)+'月':'全年'))
 const cats=computed(()=>[['labor','直接人工'],['expense','直接费用'],['allocated','间接分摊']].map(([key,label])=>({key,label,value:totals.value[key]})).filter(x=>x.value!=null)),sum=computed(()=>cats.value.reduce((a,x)=>a+Number(x.value),0)),pct=x=>sum.value?Number(x.value)/sum.value*100:0
 const pie=computed(()=>{let a=0;const colors=['#3178b7','#e0a440','#59a58d'];const parts=cats.value.map((x,i)=>{const b=a+pct(x),s=colors[i]+' '+a+'% '+b+'%';a=b;return s});return{background:sum.value?'conic-gradient('+parts.join(',')+')':'#e9edf2'}})
@@ -25,7 +23,6 @@ function quick(month){const x=today();filters.value.year=x.slice(0,4);filters.va
 <template>
 <h1 class="sr-only">{{ homeLabel }}</h1>
 <RoleWorkbench :account="account" :data="data" :active="active" :refresh="refresh" />
-<DeliveryWorkbench v-if="showDeliveryWorkbench" :account="account" :active="active" />
 <div v-if="showFinanceOverview" class="unified-finance-block">
 <div class="unified-finance-heading"><h2>经营与财务概览</h2><p>预算执行、成本构成、预计完工与收入确认等财务视图集中在这里。</p></div>
 <MonthlyTasks :account="account" :active="active" :refresh="refresh" compact />

@@ -44,7 +44,7 @@ class DeliveryApiTest(TestCase):
         self.assertEqual(self.client.get("/api/erp/delivery/requirements/").status_code, 401)
 
     def test_delivery_module_and_menus_are_superuser_only(self):
-        menus = ("portfolio", "requirements", "topics", "stories", "iterations",
+        menus = ("workbench", "portfolio", "requirements", "topics", "stories", "iterations",
                  "system-versions", "workflow-templates", "delivery-audit")
         endpoints = ("overview/", "options/", "portfolio/", "requirements/", "topics/",
                      "stories/", "iterations/", "systems/", "tasks/", "notifications/",

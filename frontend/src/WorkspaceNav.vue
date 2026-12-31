@@ -1,7 +1,7 @@
 <script setup>
 import { BookOpenText, Building2, Calculator, CalendarDays, CalendarRange, ChartColumn, ChevronDown, ChevronRight,
   ClipboardList, FileChartColumn, FileText, FolderKanban, House, Layers, MessagesSquare,
-  ScrollText, Settings, Timer, Wallet, Workflow } from '@lucide/vue'
+  LayoutDashboard, ScrollText, Settings, Timer, Wallet, Workflow } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
 import { nav } from './data'
 import { reportKinds } from './navigation'
@@ -10,7 +10,7 @@ const props = defineProps({ account: Object, route: Object, idPrefix: String })
 const expanded = ref({ business: true, reports: false, delivery: true, governance: true })
 const icons = { home: House, organization: Building2, projects: FolderKanban, budgets: Wallet,
   timesheets: Timer, costs: Calculator, reports: ChartColumn, system: Settings, monthly: CalendarDays,
-  requirements: ClipboardList, topics: BookOpenText, stories: FileText,
+  workbench: LayoutDashboard, requirements: ClipboardList, topics: BookOpenText, stories: FileText,
   iterations: CalendarRange, 'system-versions': Layers, 'workflow-templates': Workflow,
   'delivery-audit': ScrollText, contact: MessagesSquare }
 const link = key => {
@@ -24,7 +24,7 @@ const reports = computed(() => props.account.menus.includes('reports')
   ? reportKinds.filter(([kind]) => props.account.reports.includes(kind)).map(([kind, label]) => ({
     key: 'report:' + kind, href: kind === 'final' ? '/final-accounts/' : '/reports/?kind=' + kind, label, icon: FileChartColumn,
   })) : [])
-const delivery = computed(() => ['requirements', 'topics', 'stories', 'iterations', 'system-versions']
+const delivery = computed(() => ['workbench', 'requirements', 'topics', 'stories', 'iterations', 'system-versions']
   .filter(key => props.account.menus.includes(key)).map(link))
 const governance = computed(() => ['workflow-templates', 'delivery-audit']
   .filter(key => props.account.menus.includes(key)).map(link))
