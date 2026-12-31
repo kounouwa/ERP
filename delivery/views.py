@@ -11,7 +11,9 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
-from operations.models import ActionLog, Project, ProjectMilestone
+from operations.models import (
+    ActionLog, Allocation, Budget, CompletionForecast, Entry, FinalAccount, Project, ProjectMilestone,
+)
 from operations.services import access_profile
 
 from . import services
@@ -936,6 +938,137 @@ def notifications(request, profile):
                          "unread": Notification.objects.filter(recipient=request.user, read_at__isnull=True).count()})
 
 
+FINANCE_ACTION_LABELS = {
+    "entry": "首次填报投入", "revise": "退回后重提", "review": "审核投入", "post": "核算并入账",
+    "coordinate": "协调人员投入", "confirm-entry": "确认发生日归属", "confirm_entry": "确认发生日归属",
+    "confirm_ownership": "确认项目归属", "budget": "编制预算", "edit-budget": "编辑预算草稿",
+    "revise-budget": "修订预算", "freeze": "冻结预算", "return-budget": "退回预算",
+    "allocate": "执行成本分摊", "close": "确认项目决算", "final_draft": "保存决算预填写",
+    "export": "导出业务数据", "delete": "撤回业务草稿", "admin_save": "保存后台配置",
+    "admin_delete": "删除后台配置", "organization": "维护组织资料", "configuration": "修改业务配置",
+    "authorization": "调整职责权限", "rate": "维护人员费率", "project": "维护项目档案",
+    "archive-test-project": "归档测试项目", "remediate-masterdata": "修复基础主数据",
+    "remediate-monthly-baseline": "补齐月度预算基线", "remediate-rate": "补齐人员费率",
+    "legacy_import": "导入历史数据", "capture-forecast": "提交完工成本预测",
+    "review-forecast": "复核完工成本预测", "forecast-variance-note": "填写预测偏差说明",
+    "monthly_budget_save": "保存月度预算", "monthly_budget_submit": "提交月度预算",
+    "monthly_baseline_generated": "生成月度预算基线", "monthly_final_submitted": "提交月度决算",
+    "monthly_final_confirmed": "确认月度决算", "monthly_final_returned": "退回月度决算",
+    "monthly_margin_feedback": "反馈毛利预警", "monthly_margin_confirmed": "确认预警沟通",
+}
+AUDIT_TARGET_LABELS = {
+    "entry": "工时费用记录", "budget": "预算版本", "project": "项目", "report": "报表",
+    "user": "账号", "final_account": "项目决算", "final_draft": "决算预填草稿", "allocation": "成本分摊批次",
+    "forecast": "完工成本预测", "rate": "人员费率", "company": "公司", "department": "部门",
+    "position": "岗位", "cost_center": "成本中心", "expense_category": "费用类别",
+    "parameter": "系统参数", "staff": "员工档案", "appointment": "任职记录", "assignment": "项目分派",
+    "stage": "项目阶段", "task": "流程任务", "allocation_rule": "分摊规则",
+    "management": "管理范围", "authorization": "职责授权", "configuration": "业务配置",
+    "organization": "组织资料", "finance": "其他业务对象",
+}
+AUDIT_TARGET_ALIASES = {
+    "entry": "entry", "budget": "budget", "project": "project", "report": "report",
+    "user": "user", "final_account": "final_account", "final": "final_account",
+    "final-draft": "final_draft", "final_draft": "final_draft", "allocation": "allocation",
+    "forecast": "forecast", "forecast-comparison": "report", "rate": "rate", "company": "company",
+    "department": "department", "position": "position", "cost-center": "cost_center",
+    "expense-category": "expense_category", "parameter": "parameter", "staff": "staff",
+    "staffprofile": "staff", "appointment": "appointment", "appointments": "appointment",
+    "assignment": "assignment", "stage": "stage", "task": "task", "allocation-rule": "allocation_rule",
+    "management": "management", "authorization": "authorization", "configuration": "configuration",
+    "organization": "organization",
+}
+AUDIT_ACTION_TARGETS = {
+    "freeze": "budget", "return-budget": "budget", "revise-budget": "budget", "edit-budget": "budget",
+    "close": "final_account", "capture-forecast": "forecast", "review-forecast": "forecast",
+    "forecast-variance-note": "forecast", "monthly_budget_save": "budget", "monthly_budget_submit": "budget",
+    "monthly_baseline_generated": "budget", "remediate-monthly-baseline": "budget",
+    "remediate-rate": "rate", "remediate-masterdata": "company", "confirm_ownership": "project",
+}
+AUDIT_TYPE_RAW_PREFIXES = {
+    "entry": ("entry",), "budget": ("budget", "freeze", "return-budget", "revise-budget", "edit-budget",
+                                   "monthly_budget_save", "monthly_budget_submit", "monthly_baseline_generated",
+                                   "remediate-monthly-baseline"),
+    "project": ("project",), "report": ("report", "forecast-comparison"), "user": ("user",),
+    "final_account": ("close", "final_account", "final"), "final_draft": ("final-draft", "final_draft"),
+    "allocation": ("allocation",),
+    "forecast": ("forecast", "capture-forecast", "review-forecast", "forecast-variance-note"),
+    "rate": ("rate", "remediate-rate"), "company": ("company", "remediate-masterdata"),
+    "department": ("department",), "position": ("position",), "cost_center": ("cost-center",),
+    "expense_category": ("expense-category",), "parameter": ("parameter",),
+    "staff": ("staff", "staffprofile", "appointment", "appointments"),
+    "assignment": ("assignment",), "stage": ("stage",), "task": ("task",),
+    "allocation_rule": ("allocation-rule",), "management": ("management",),
+    "authorization": ("authorization",), "configuration": ("configuration",), "organization": ("organization",),
+}
+
+
+def _finance_action_label(action):
+    if action in FINANCE_ACTION_LABELS:
+        return FINANCE_ACTION_LABELS[action]
+    if action.startswith("monthly_final_"):
+        return "处理月度决算"
+    if action.startswith("monthly_margin_"):
+        return "处理毛利预警"
+    return "其他业务操作"
+
+
+def _audit_target_kind(action, raw_kind):
+    if action in AUDIT_ACTION_TARGETS:
+        return AUDIT_ACTION_TARGETS[action]
+    return AUDIT_TARGET_ALIASES.get(raw_kind, "finance")
+
+
+def _audit_target_labels(entries):
+    wanted = {}
+    for kind, target_id in entries:
+        if target_id is not None:
+            wanted.setdefault(kind, set()).add(target_id)
+    labels = {}
+    if wanted.get("entry"):
+        for item in Entry.objects.filter(pk__in=wanted["entry"]).select_related("project", "author"):
+            labels[("entry", item.pk)] = (
+                f"{item.project.code} · {item.author.first_name or item.author.get_username()} {item.day} 工时")
+    if wanted.get("budget"):
+        for item in Budget.objects.filter(pk__in=wanted["budget"]).select_related("project"):
+            labels[("budget", item.pk)] = f"{item.project.code} · 预算 B-{item.pk}"
+    if wanted.get("project"):
+        for item in Project.objects.filter(pk__in=wanted["project"]):
+            labels[("project", item.pk)] = f"{item.code} {item.name}"
+    if wanted.get("allocation"):
+        for item in Allocation.objects.filter(pk__in=wanted["allocation"]):
+            labels[("allocation", item.pk)] = f"分摊批次 {item.reference}"
+    if wanted.get("forecast"):
+        for item in CompletionForecast.objects.filter(pk__in=wanted["forecast"]).select_related("project"):
+            labels[("forecast", item.pk)] = f"{item.project.code} · 完工成本预测 #{item.pk}"
+    if wanted.get("final_account"):
+        for item in FinalAccount.objects.filter(pk__in=wanted["final_account"]).select_related("project"):
+            labels[("final_account", item.pk)] = f"{item.project.code} · 项目决算"
+    return labels
+
+
+def _finance_activity_summary(log, action_label, target_label, kind_label=""):
+    detail = log.details if isinstance(log.details, dict) else {}
+    parts = [action_label]
+    if target_label:
+        parts.append(target_label)
+    elif detail.get("project") and isinstance(detail["project"], dict):
+        project = detail["project"]
+        label = " ".join(str(project.get(key) or "") for key in ("code", "name")).strip()
+        if label:
+            parts.append(f"项目 {label}")
+    else:
+        name = detail.get("name")
+        code = detail.get("code")
+        if name:
+            parts.append(f"{name}（{code}）" if code else str(name))
+        elif kind_label:
+            parts.append(kind_label)
+    if detail.get("onBehalfOfName"):
+        parts.append(f"代 {detail['onBehalfOfName']} 填报")
+    return " · ".join(str(part) for part in parts if part)
+
+
 @endpoint("GET")
 def activity(request, profile):
     target_type = request.GET.get("targetType")
@@ -955,27 +1088,42 @@ def activity(request, profile):
     if source in ("", "finance") and services.is_admin(request.user, profile):
         rows = ActionLog.objects.select_related("actor").order_by("-created_at", "-id")
         if target_type:
-            rows = rows.filter(target__startswith=target_type + ":")
+            prefixes = AUDIT_TYPE_RAW_PREFIXES.get(target_type, (target_type,))
+            target_filter = Q()
+            for prefix in prefixes:
+                target_filter |= Q(target__startswith=prefix + ":")
+            rows = rows.filter(target_filter)
         if keyword:
-            rows = rows.filter(Q(target__icontains=keyword) | Q(action__icontains=keyword) |
-                               Q(actor__username__icontains=keyword))
+            keyword_filter = (Q(target__icontains=keyword) | Q(action__icontains=keyword) |
+                              Q(actor__username__icontains=keyword))
+            keyword_actions = [action for action, label in FINANCE_ACTION_LABELS.items()
+                               if keyword.lower() in label.lower()]
+            if keyword_actions:
+                keyword_filter |= Q(action__in=keyword_actions)
+            rows = rows.filter(keyword_filter)
         finance_total = rows.count()
-        finance_actions = {"entry": "首次填报投入", "revise": "退回后重提", "review": "审核投入",
-                           "post": "核算并入账", "budget": "编制预算", "freeze": "冻结预算",
-                           "allocate": "成本分摊", "close": "项目决算确认", "export": "导出报表",
-                           "coordinate": "协调人员投入", "final_draft": "保存决算预填写",
-                           "confirm_entry": "确认投入归属"}
-        for log in rows[:300]:
+        finance_logs = list(rows[:300])
+        parsed = []
+        for log in finance_logs:
             target_kind, _, raw_id = str(log.target or "").partition(":")
+            target_token = raw_id.split(":", 1)[0]
             try:
-                target_id = int(raw_id) if raw_id else None
+                target_id = int(target_token) if target_token else None
             except ValueError:
                 target_id = None
+            parsed.append((log, _audit_target_kind(log.action, target_kind), target_id))
+        target_labels = _audit_target_labels([(kind, target_id) for _, kind, target_id in parsed])
+        for log, target_kind, target_id in parsed:
+            action_label = _finance_action_label(log.action)
+            target_label = target_labels.get((target_kind, target_id), "")
+            kind_label = AUDIT_TARGET_LABELS.get(target_kind, "其他业务对象")
             combined.append({
                 "id": f"finance-{log.pk}", "source": "finance", "sourceLabel": "财务运营",
                 "actor": services.user_ref(log.actor), "action": log.action,
-                "targetType": target_kind if target_kind in ("entry", "budget", "project", "report", "user", "final_account") else "finance",
-                "targetId": target_id, "summary": f"{finance_actions.get(log.action, log.action)} · {log.target}",
+                "actionLabel": action_label,
+                "targetType": target_kind, "targetTypeLabel": kind_label,
+                "targetId": target_id, "targetLabel": target_label,
+                "summary": _finance_activity_summary(log, action_label, target_label, kind_label),
                 "detail": log.details, "createdAt": log.created_at,
             })
     combined.sort(key=lambda row: row["createdAt"], reverse=True)

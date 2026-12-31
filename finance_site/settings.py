@@ -24,6 +24,7 @@ local_db = (
     else {}
 )
 DEBUG = os.environ.get("DJANGO_DEBUG") == "1"
+ERP_ENVIRONMENT = (os.environ.get("ERP_ENVIRONMENT") or "production").strip().lower()
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY") or local_db.get("secret_key") or get_random_secret_key()
 ALLOWED_HOSTS = os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
 ERP_FRONTEND_URL = os.environ.get("ERP_FRONTEND_URL") or "http://127.0.0.1:5173/"

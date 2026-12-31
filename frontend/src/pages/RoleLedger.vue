@@ -45,6 +45,7 @@ const expandedReportRows = ref(new Set())
 const error = ref('')
 const message = ref('')
 const loading = ref(false)
+const loadingMore = ref(false)
 const saving = ref(false)
 const search = ref('')
 const queue = ref(query.get('queue') || '')
@@ -267,40 +268,60 @@ const projectRows = computed(() => data.value?.projects || organization.value?.p
 const entryRows = computed(() => data.value?.entries || [])
 const budgetRows = computed(() => data.value?.budgets || [])
 const costRows = computed(() => data.value?.costDetails || [])
+const paginationData = computed(() => data.value?.pagination || {})
+const isServerPaged = key => Boolean(paginationData.value[key])
+const allProjectRows = computed(() => data.value?.allProjects?.length ? data.value.allProjects : projectRows.value)
 const costKinds = { labor: '直接人工', expense: '直接费用', allocated: '间接分摊' }
 const budgetStates = { review: '待审核', current: '当前基线', frozen: '已冻结', returned: '已退回', superseded: '已替代' }
 const budgetState = row => row.returnedReason ? 'returned' : row.current ? 'current' : row.frozen ? 'frozen' : row.canReview ? 'review' : 'superseded'
 const textMatches = (term, ...fields) => fields.some(value => String(value ?? '').toLowerCase().includes(term.trim().toLowerCase()))
 const listLimits = ref({ projects: 20, budgets: 20, entries: 20, costs: 20 })
-function showMoreList(key, total) {
+async function showMoreList(key, total) {
+  if (isServerPaged(key)) {
+    await loadMoreList(key)
+    return
+  }
   listLimits.value = { ...listLimits.value, [key]: Math.min(total, listLimits.value[key] + 30) }
 }
-const filteredBudgets = computed(() => budgetRows.value.filter(row => (!budgetStatus.value || budgetState(row) === budgetStatus.value) &&
-  textMatches(search.value, row.code, 'B-' + row.id, row.note)))
-const filteredCosts = computed(() => costRows.value.filter(row => (!costKind.value || row.kind === costKind.value) &&
-  textMatches(search.value, row.project__code)))
+const filteredBudgets = computed(() => isServerPaged('budgets') ? budgetRows.value
+  : budgetRows.value.filter(row => (!budgetStatus.value || budgetState(row) === budgetStatus.value) &&
+    textMatches(search.value, row.code, 'B-' + row.id, row.note)))
+const filteredCosts = computed(() => isServerPaged('costs') ? costRows.value
+  : costRows.value.filter(row => (!costKind.value || row.kind === costKind.value) &&
+    textMatches(search.value, row.project__code)))
 const queueMatches = (row, state) => ({ review: row.reviewLines?.length, post: row.post, returned: row.edit,
   overtime: row.overDailyLimit, ownership: !row.ownershipConfirmed, posted: row.posted }[state] ?? !state)
-const filteredEntries = computed(() => entryRows.value.filter(row => queueMatches(row, queue.value)
-  && (!entryProject.value || row.project === entryProject.value)
-  && (!entryFrom.value || row.day >= entryFrom.value) && (!entryTo.value || row.day <= entryTo.value)
-  && (!search.value || [row.projectCode, row.author, row.task, row.description, row.department]
-  .some(value => String(value || '').toLowerCase().includes(search.value.trim().toLowerCase())))))
-const entryProjects = computed(() => [...new Map(entryRows.value.map(row => [row.project, row.projectCode]))])
-const filteredProjects = computed(() => projectRows.value.filter(row => [row.code, row.name, row.department, row.phase]
-  .some(value => String(value || '').toLowerCase().includes(search.value.trim().toLowerCase()))))
-const visibleBudgets = computed(() => filteredBudgets.value.slice(0, listLimits.value.budgets))
-const visibleCosts = computed(() => filteredCosts.value.slice(0, listLimits.value.costs))
-const visibleEntries = computed(() => filteredEntries.value.slice(0, listLimits.value.entries))
-const visibleProjects = computed(() => filteredProjects.value.slice(0, listLimits.value.projects))
-const canCreateEntry = computed(() => projectRows.value.some(item => item.canEnter))
-const canCreateBudget = computed(() => projectRows.value.some(item => item.canBudget))
+const filteredEntries = computed(() => isServerPaged('entries') ? entryRows.value
+  : entryRows.value.filter(row => queueMatches(row, queue.value)
+    && (!entryProject.value || row.project === entryProject.value)
+    && (!entryFrom.value || row.day >= entryFrom.value) && (!entryTo.value || row.day <= entryTo.value)
+    && (!search.value || [row.projectCode, row.author, row.task, row.description, row.department]
+    .some(value => String(value || '').toLowerCase().includes(search.value.trim().toLowerCase())))))
+const entryProjects = computed(() => data.value?.entryProjectOptions?.length
+  ? data.value.entryProjectOptions : [...new Map(entryRows.value.map(row => [row.project, row.projectCode]))])
+const filteredProjects = computed(() => isServerPaged('projects') ? projectRows.value
+  : projectRows.value.filter(row => [row.code, row.name, row.department, row.phase]
+    .some(value => String(value || '').toLowerCase().includes(search.value.trim().toLowerCase()))))
+const visibleBudgets = computed(() => isServerPaged('budgets') ? filteredBudgets.value : filteredBudgets.value.slice(0, listLimits.value.budgets))
+const visibleCosts = computed(() => isServerPaged('costs') ? filteredCosts.value : filteredCosts.value.slice(0, listLimits.value.costs))
+const visibleEntries = computed(() => isServerPaged('entries') ? filteredEntries.value : filteredEntries.value.slice(0, listLimits.value.entries))
+const visibleProjects = computed(() => isServerPaged('projects') ? filteredProjects.value : filteredProjects.value.slice(0, listLimits.value.projects))
+const listTotal = (key, rows) => isServerPaged(key) ? (paginationData.value[key]?.total ?? rows.length) : rows.length
+const listHasMore = (key, filteredRows, visibleRows) => isServerPaged(key)
+  ? Boolean(paginationData.value[key]?.hasMore) : visibleRows.length < filteredRows.length
+const canCreateEntry = computed(() => allProjectRows.value.some(item => item.canEnter))
+const canCreateBudget = computed(() => allProjectRows.value.some(item => item.canBudget))
 const operationMessage = computed(() => message.value)
 const stages = computed(() => entryCatalog.value?.stages || [])
 const tasks = computed(() => (entryCatalog.value?.tasks || []).filter(row => row.stage__name === values.value.stage))
-const recentOwnEntries = computed(() => [...entryRows.value]
-  .filter(row => row.mine && (!current.value || row.id !== current.value.row?.id))
-  .sort((a, b) => b.id - a.id).slice(0, 5))
+const recentOwnEntries = computed(() => {
+  const excluded = current.value?.row?.id
+  const serverRows = (data.value?.recentEntries || []).filter(row => row.id !== excluded)
+  if (serverRows.length) return serverRows
+  return [...entryRows.value]
+    .filter(row => row.mine && row.id !== excluded)
+    .sort((a, b) => b.id - a.id).slice(0, 5)
+})
 const proxyPeople = computed(() => props.account?.superuser && current.value?.action === 'entry'
   ? (entryCatalog.value?.people || []) : [])
 const proxyMeId = computed(() => entryCatalog.value?.me?.id ?? null)
@@ -414,6 +435,65 @@ function reportQuery(filters = reportFilters.value) {
   return query.toString()
 }
 
+const pagedCollections = {
+  entries: { section: 'timesheets', field: 'entries' },
+  budgets: { section: 'budgets', field: 'budgets' },
+  costs: { section: 'costs', field: 'costDetails' },
+  projects: { section: 'projects', field: 'projects' },
+}
+
+function ledgerPageQuery(nextPages = {}) {
+  const params = new URLSearchParams({ page: section.value })
+  const add = (key, value) => { if (value !== '' && value != null) params.set(key, value) }
+  if (section.value === 'timesheets') {
+    params.set('entries_page', String(nextPages.entries || 1))
+    params.set('entries_size', '20')
+    add('queue', queue.value)
+    add('project', entryProject.value)
+    add('from', entryFrom.value)
+    add('to', entryTo.value)
+    add('search', search.value.trim())
+  } else if (section.value === 'budgets') {
+    params.set('budgets_page', String(nextPages.budgets || 1))
+    params.set('budgets_size', '20')
+    add('status', budgetStatus.value)
+    add('search', search.value.trim())
+  } else if (section.value === 'costs') {
+    params.set('costs_page', String(nextPages.costs || 1))
+    params.set('costs_size', '20')
+    add('cost', costKind.value)
+    add('search', search.value.trim())
+  } else if (section.value === 'projects') {
+    params.set('projects_page', String(nextPages.projects || 1))
+    params.set('projects_size', '20')
+    add('search', search.value.trim())
+  }
+  return params
+}
+
+async function loadMoreList(key) {
+  const collection = pagedCollections[key]
+  const meta = paginationData.value[key]
+  if (!collection || !meta?.hasMore || loadingMore.value || section.value !== collection.section) return
+  loadingMore.value = true
+  error.value = ''
+  try {
+    const result = await api('ledger/?' + ledgerPageQuery({ [key]: meta.page + 1 }).toString())
+    const existing = data.value?.[collection.field] || []
+    const seen = new Set(existing.map(row => row.id))
+    const incoming = (result[collection.field] || []).filter(row => !seen.has(row.id))
+    data.value = {
+      ...data.value,
+      [collection.field]: [...existing, ...incoming],
+      pagination: { ...(data.value?.pagination || {}), [key]: result.pagination?.[key] || meta },
+    }
+  } catch (failure) {
+    error.value = failure.message
+  } finally {
+    loadingMore.value = false
+  }
+}
+
 async function load() {
   if (section.value === 'reports') return loadReport(false, routeReportFilters(new URLSearchParams(props.route.search)))
   const sequence = ++loadSequence
@@ -441,7 +521,7 @@ async function load() {
       systemData.value = payload
     } else {
       const needsOrganization = section.value === 'projects' && admin.value || section.value === 'costs' && canAccount.value
-      const [ledger, org] = await Promise.all([api('ledger/?page=' + section.value), needsOrganization ? api('organization/') : null])
+      const [ledger, org] = await Promise.all([api('ledger/?' + ledgerPageQuery().toString()), needsOrganization ? api('organization/') : null])
       if (sequence !== loadSequence) return
       data.value = ledger
       if (org) organization.value = org
@@ -481,6 +561,16 @@ function syncRouteFilters(searchParams) {
     costKind.value = searchParams.get('cost') || ''
   }
 }
+
+const filterSignature = computed(() => {
+  if (section.value === 'timesheets') {
+    return ['timesheets', queue.value, entryProject.value, entryFrom.value, entryTo.value, search.value].join('|')
+  }
+  if (section.value === 'budgets') return ['budgets', budgetStatus.value, search.value].join('|')
+  if (section.value === 'costs') return ['costs', costKind.value, search.value].join('|')
+  if (section.value === 'projects') return ['projects', search.value].join('|')
+  return ''
+})
 
 function updateEntryFilters() {
   emit('replace-query', { queue: queue.value, project: entryProject.value, from: entryFrom.value, to: entryTo.value })
@@ -590,9 +680,9 @@ async function openAction(action, row = null) {
   actionSubmission.clear()
   const recent = action === 'entry' ? recentOwnEntries.value[0] : null
   let projectId = row?.project
-  if (!projectId && recent && projectRows.value.some(x => x.id === recent.project && x.canEnter)) projectId = recent.project
+  if (!projectId && recent && allProjectRows.value.some(x => x.id === recent.project && x.canEnter)) projectId = recent.project
   if (!projectId) projectId = ['close', 'budget', 'final-draft'].includes(action) && row ? row.id :
-    projectRows.value.find(x => action === 'budget' ? x.canBudget : x.canEnter)?.id
+    allProjectRows.value.find(x => action === 'budget' ? x.canBudget : x.canEnter)?.id
   current.value = { action, row }
   actionDirty.value = false
   const batch = action === 'allocate' ? row : null
@@ -1059,6 +1149,18 @@ watch(() => props.route.search, (search, previous) => {
   if (props.active) void loadReport(false, next)
 })
 
+let filterReloadTimer
+watch(filterSignature, (next, previous) => {
+  if (!props.active || !previous || !next || !previous
+      || next.split('|')[0] !== previous.split('|')[0]) return
+  clearTimeout(filterReloadTimer)
+  filterReloadTimer = setTimeout(() => {
+    if (!props.active) return
+    listLimits.value = { projects: 20, budgets: 20, entries: 20, costs: 20 }
+    void load()
+  }, 300)
+})
+
 syncRouteFilters(query)
 watch(() => props.route.hash, showFragment)
 watch([() => props.active, () => props.refresh], async ([active], previous) => {
@@ -1123,9 +1225,9 @@ watch([() => props.active, () => props.refresh], async ([active], previous) => {
             <a v-if="account.menus.includes('monthly') && (row.canBudget || canAccount)" class="button" :href="'/monthly/?project=' + row.id">月度收支</a><button v-if="row.canBudget" class="button" @click="openAction('budget', row)">编制总额预算</button><button class="button" @click="showHistory('project', row.id)"><History :size="14" />历史</button></td>
         </tr><tr v-if="!filteredProjects.length" class="empty-row"><td colspan="9" class="empty">当前筛选范围内没有项目</td></tr></tbody>
       </table></div>
-      <div class="table-footer">共 {{ filteredProjects.length }} 条<template v-if="visibleProjects.length < filteredProjects.length"> · 已显示 {{ visibleProjects.length }} 条 <button class="text-button" type="button" @click="showMoreList('projects', filteredProjects.length)">显示更多</button></template></div>
+      <div class="table-footer">共 {{ listTotal('projects', filteredProjects) }} 条<template v-if="listHasMore('projects', filteredProjects, visibleProjects)"> · 已显示 {{ visibleProjects.length }} 条 <button class="text-button" type="button" :disabled="loadingMore" @click="showMoreList('projects', listTotal('projects', filteredProjects))">{{ loadingMore ? '加载中…' : '显示更多' }}</button></template></div>
     </section>
-    <ProjectPlanning v-if="canAccount" :active="active" :projects="projectRows" :account="account" />
+    <ProjectPlanning v-if="canAccount" :active="active" :projects="allProjectRows" :account="account" />
     </template>
   </template>
 
@@ -1149,7 +1251,7 @@ watch([() => props.active, () => props.refresh], async ([active], previous) => {
             <button v-if="row.canDelete" class="button button-quiet" @click="deleteRecord('budget', row)">撤回草稿</button><a v-if="row.monthly" class="button" :href="'/monthly/?project=' + row.project">查看月度工作</a><button class="button" data-tutorial="budget-history" @click="showHistory('budget', row.id)"><History :size="14" />版本</button></td>
         </tr><tr v-if="!filteredBudgets.length" class="empty-row"><td colspan="8" class="empty">当前范围内没有预算版本</td></tr></tbody>
       </table></div>
-      <div class="table-footer">共 {{ filteredBudgets.length }} 条<template v-if="visibleBudgets.length < filteredBudgets.length"> · 已显示 {{ visibleBudgets.length }} 条 <button class="text-button" type="button" @click="showMoreList('budgets', filteredBudgets.length)">显示更多</button></template></div>
+      <div class="table-footer">共 {{ listTotal('budgets', filteredBudgets) }} 条<template v-if="listHasMore('budgets', filteredBudgets, visibleBudgets)"> · 已显示 {{ visibleBudgets.length }} 条 <button class="text-button" type="button" :disabled="loadingMore" @click="showMoreList('budgets', listTotal('budgets', filteredBudgets))">{{ loadingMore ? '加载中…' : '显示更多' }}</button></template></div>
     </section>
   </template>
 
@@ -1182,7 +1284,7 @@ watch([() => props.active, () => props.refresh], async ([active], previous) => {
           </td>
         </tr><tr v-if="!filteredEntries.length" class="empty-row"><td colspan="13" class="empty">当前范围内没有工时或费用记录</td></tr></tbody>
       </table></div>
-      <div class="table-footer">共 {{ filteredEntries.length }} 条<template v-if="visibleEntries.length < filteredEntries.length"> · 已显示 {{ visibleEntries.length }} 条 <button class="text-button" type="button" @click="showMoreList('entries', filteredEntries.length)">显示更多</button></template></div>
+      <div class="table-footer">共 {{ listTotal('entries', filteredEntries) }} 条<template v-if="listHasMore('entries', filteredEntries, visibleEntries)"> · 已显示 {{ visibleEntries.length }} 条 <button class="text-button" type="button" :disabled="loadingMore" @click="showMoreList('entries', listTotal('entries', filteredEntries))">{{ loadingMore ? '加载中…' : '显示更多' }}</button></template></div>
     </section>
   </template>
 
@@ -1203,7 +1305,7 @@ watch([() => props.active, () => props.refresh], async ([active], previous) => {
           <td class="row-actions" data-label="操作"><button class="button" @click="showHistory('cost', row.id)"><History :size="14" />依据</button></td>
         </tr><tr v-if="!filteredCosts.length" class="empty-row"><td colspan="6" class="empty">当前范围内没有已入账成本</td></tr></tbody>
       </table></div>
-      <div class="table-footer">共 {{ filteredCosts.length }} 条<template v-if="visibleCosts.length < filteredCosts.length"> · 已显示 {{ visibleCosts.length }} 条 <button class="text-button" type="button" @click="showMoreList('costs', filteredCosts.length)">显示更多</button></template></div>
+      <div class="table-footer">共 {{ listTotal('costs', filteredCosts) }} 条<template v-if="listHasMore('costs', filteredCosts, visibleCosts)"> · 已显示 {{ visibleCosts.length }} 条 <button class="text-button" type="button" :disabled="loadingMore" @click="showMoreList('costs', listTotal('costs', filteredCosts))">{{ loadingMore ? '加载中…' : '显示更多' }}</button></template></div>
     </section>
     <section v-if="canAccount" id="allocations" class="surface ledger-panel">
       <div class="section-heading"><h2>分摊批次与待办</h2><a href="/organization/?tab=allocationRules">配置分摊规则 <ArrowUpRight :size="15" /></a></div>
@@ -1369,7 +1471,7 @@ watch([() => props.active, () => props.refresh], async ([active], previous) => {
     <p v-if="current.action === 'review'" class="field-hint" data-tutorial="action-review-policy">员工发生日主部门与项目主责部门相同时，只需项目负责人一次审核；跨部门时由项目线和主部门负责人并行复核，两条线完成后由财务入账。</p>
     <form class="role-form"
       @input="actionDirty = true" @change="actionDirty = true" @submit.prevent="runAction(current.action, current.row)">
-      <label v-if="['budget', 'entry'].includes(current.action)">项目<select v-model="values.project" required @change="values.expense_category = ''"><option v-for="item in projectRows.filter(x => current.action === 'budget' ? x.canBudget : x.canEnter)" :key="item.id" :value="item.id">{{ item.code }} {{ item.name }}</option></select></label>
+      <label v-if="['budget', 'entry'].includes(current.action)">项目<select v-model="values.project" required @change="values.expense_category = ''"><option v-for="item in allProjectRows.filter(x => current.action === 'budget' ? x.canBudget : x.canEnter)" :key="item.id" :value="item.id">{{ item.code }} {{ item.name }}</option></select></label>
       <label v-if="account.superuser && current.action === 'entry'" data-tutorial="action-author">人员
         <select v-model="values.authorId" required :disabled="!proxyPeople.length">
           <option v-if="!proxyPeople.length" value="">正在读取可选人员…</option>

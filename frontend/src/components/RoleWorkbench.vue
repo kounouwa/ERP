@@ -117,9 +117,45 @@ const cards = computed(() => {
     { label: '系统管理', value: '查看', note: '参数、权限、修复与统一审计', href: '/system/' },
   ]
 })
+
+const mobileTasks = computed(() => {
+  const tasks = [...(summary.value?.tasks || [])]
+  if (monthlyTaskCount.value) {
+    tasks.push({ id: 'monthly', kind: 'monthly', kindLabel: '月度待办', tone: 'warn',
+      title: `月度待办 ${monthlyTaskCount.value} 项`, note: '预算、月结与预警', href: '/monthly/' })
+  }
+  if (budgetReviewCount.value) {
+    tasks.push({ id: 'budget-review', kind: 'budget', kindLabel: '预算待审核', tone: 'warn',
+      title: `预算待审核 ${budgetReviewCount.value} 份`, note: '可冻结或退回的预算版本', href: '/budgets/' })
+  }
+  return tasks.slice(0, 6)
+})
 </script>
 
 <template>
+  <section v-if="summary || loading || error" class="surface mobile-task-view" aria-labelledby="mobile-task-title">
+    <div class="mobile-task-head">
+      <div><h2 id="mobile-task-title">我的任务</h2><p>移动端首屏优先展示当前需要处理的事项。</p></div>
+      <span class="quiet">{{ todayText }}</span>
+    </div>
+    <p v-if="error" class="role-error" role="alert">{{ error }} <button type="button" class="text-button" @click="load">重试</button></p>
+    <p v-else-if="loading && !summary" role="status">正在读取任务…</p>
+    <template v-else-if="summary">
+      <ol v-if="mobileTasks.length" class="mobile-task-list">
+        <li v-for="task in mobileTasks" :key="task.kind + ':' + task.id" class="mobile-task-item" :class="task.tone === 'warn' ? 'is-warn' : ''">
+          <a :href="task.href"><span class="mobile-task-kind">{{ task.kindLabel }}</span><strong>{{ task.title }}</strong><small>{{ task.note }}</small></a>
+        </li>
+      </ol>
+      <p v-else class="mobile-task-empty">当前没有待处理的优先任务，可以直接进入下方业务入口。</p>
+      <div class="mobile-task-shortcuts">
+        <a href="/timesheets/">工时与费用</a>
+        <a v-if="account?.menus?.includes('monthly')" href="/monthly/">月度工作</a>
+        <a href="/projects/">项目</a>
+        <a v-if="account?.menus?.includes('budgets')" href="/budgets/">预算</a>
+        <a v-if="account?.menus?.includes('reports')" href="/reports/">报表</a>
+      </div>
+    </template>
+  </section>
   <section class="surface role-workbench" aria-labelledby="role-workbench-title">
     <div class="section-heading">
       <div><h2 id="role-workbench-title">角色工作台 · {{ roleLabel }}</h2><p>只显示当前角色的主要待办，点击卡片直达对应记录。</p></div>

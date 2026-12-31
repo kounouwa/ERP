@@ -96,6 +96,7 @@ def identity(user):
             "company": scope_company(profile),
             "canViewRates": bool(profile and allows_rates(profile)),
             "canViewPersonAmounts": bool(profile and allows_person_amounts(profile)),
+            "environment": settings.ERP_ENVIRONMENT,
             "reports": [kind for kind, (_, roles) in REPORTS.items() if profile and profile.role in roles],
             "menus": (*ROLE_MENUS.get(profile.role if profile else None, ()),
                       *(DELIVERY_MENUS if user.is_superuser else ())),
@@ -293,11 +294,36 @@ def workbench(request, profile):
     delegate_enabled = project_delegate_review_enabled()
     project_reviews = resource_reviews = 0
     pending_review_items = []
+    task_candidates = []
     for entry in pending_entries:
         lines = review_lines(entry, user, profile,
                              logs.get(f"entry:{entry.pk}", ([], []))[1], delegate_enabled)
         project_reviews += "project_review" in lines
         resource_reviews += "resource_review" in lines
+        task_hours = format(entry_minutes(entry.minutes, entry.imported_hours) / 60, ".2f")
+        task_author = entry.author.first_name or entry.author.get_username()
+        if "project_review" in lines or "resource_review" in lines:
+            task_candidates.append((1, entry.day, entry.pk, {
+                "id": entry.pk, "kind": "review", "kindLabel": "待审核", "tone": "primary",
+                "title": f"{entry.project.code} · {entry.project.name}",
+                "note": f"{task_author} · {entry.day} · {task_hours} 小时",
+                "href": f"/timesheets/?queue=review&project={entry.project_id}",
+            }))
+        if entry.author_id == user.pk and Review.RETURNED in (entry.project_review, entry.resource_review):
+            task_candidates.append((0, entry.day, entry.pk, {
+                "id": entry.pk, "kind": "returned", "kindLabel": "待重提", "tone": "warn",
+                "title": f"{entry.project.code} · {entry.project.name}",
+                "note": f"{entry.day} · {task_hours} 小时 · 修改后重新提交",
+                "href": f"/timesheets/?queue=returned&project={entry.project_id}",
+            }))
+        if (profile.role in (Role.FINANCE, ADMIN_ROLE) and entry.ownership_confirmed
+                and approved(entry)):
+            task_candidates.append((2, entry.day, entry.pk, {
+                "id": entry.pk, "kind": "post", "kindLabel": "待入账", "tone": "primary",
+                "title": f"{entry.project.code} · {entry.project.name}",
+                "note": f"{task_author} · {entry.day} · {task_hours} 小时",
+                "href": f"/timesheets/?queue=post&project={entry.project_id}",
+            }))
         if profile.role == Role.RESOURCE and ("project_review" in lines or "resource_review" in lines):
             pending_review_items.append({
                 "id": entry.pk, "day": entry.day.isoformat(),
@@ -308,6 +334,16 @@ def workbench(request, profile):
             })
     pending_review_items.sort(key=lambda item: (item["day"], item["id"]), reverse=True)
     pending_review_items = pending_review_items[:6]
+    tasks = []
+    task_seen = set()
+    for _, _, entry_id, payload in sorted(
+            task_candidates, key=lambda item: (item[0], -item[1].toordinal(), -item[2])):
+        if entry_id in task_seen:
+            continue
+        task_seen.add(entry_id)
+        tasks.append(payload)
+        if len(tasks) >= 6:
+            break
     returned_entries = sum(1 for entry in pending_entries
                            if entry.author_id == user.pk and Review.RETURNED in (entry.project_review, entry.resource_review))
     my_open_entries = sum(1 for entry in pending_entries if entry.author_id == user.pk)
@@ -406,8 +442,46 @@ def workbench(request, profile):
             "assignedProjects": assigned_projects,
             "myMonthHours": format(month_minutes / 60, ".2f"),
         },
+        "tasks": tasks,
         "home": home,
     })
+
+
+def _ledger_paging(request, key, default_size=20, maximum=100):
+    """Opt-in pagination for one ledger collection; legacy callers still receive full arrays."""
+    if f"{key}_page" not in request.GET and f"{key}_size" not in request.GET:
+        return None
+    try:
+        page = max(1, int(request.GET.get(f"{key}_page", "1")))
+    except (TypeError, ValueError):
+        page = 1
+    try:
+        size = min(max(1, int(request.GET.get(f"{key}_size", str(default_size)))), maximum)
+    except (TypeError, ValueError):
+        size = default_size
+    return page, size, (page - 1) * size
+
+
+def _pagination_payload(page, size, total):
+    return {"page": page, "pageSize": size, "total": total, "hasMore": page * size < total}
+
+
+def _entry_queue_matches(row, queue):
+    if not queue:
+        return True
+    if queue == "review":
+        return bool(row.get("reviewLines"))
+    if queue == "post":
+        return bool(row.get("post"))
+    if queue == "returned":
+        return bool(row.get("edit"))
+    if queue == "overtime":
+        return bool(row.get("overDailyLimit"))
+    if queue == "ownership":
+        return not row.get("ownershipConfirmed")
+    if queue == "posted":
+        return bool(row.get("posted"))
+    return True
 
 
 @business_view("GET")
@@ -415,6 +489,11 @@ def ledger(request, profile):
     user = request.user
     admin = profile.role == ADMIN_ROLE
     page = request.GET.get("page")
+    entries_paging = _ledger_paging(request, "entries")
+    projects_paging = _ledger_paging(request, "projects")
+    budgets_paging = _ledger_paging(request, "budgets")
+    costs_paging = _ledger_paging(request, "costs")
+    pagination = {}
     if page and ("reports" if page == "final-accounts" else page) not in ROLE_MENUS[profile.role]:
         return error("当前角色没有此页面权限。", 403)
     projects = list(projects_for(user, profile).filter(archived=False)
@@ -423,44 +502,90 @@ def ledger(request, profile):
     finance_ids = list(financial_projects(user, profile).values_list("pk", flat=True))
     finance_set = set(finance_ids)
     display_entries = []
+    recent_entries = []
+    entry_project_options = []
     if page in (None, "home", "timesheets"):
-        entries = list(entries_for(user, profile).select_related("project", "author").order_by("-day", "-pk"))
-        reviews = entry_review_logs(entries)
-        delegate_enabled = project_delegate_review_enabled()
-        author_ids = {entry.author_id for entry in entries}
-        days = {entry.day for entry in entries}
-        related_entries = list(Entry.objects.filter(withdrawn=False, author_id__in=author_ids, day__in=days)
-                               .only("author_id", "day", "minutes", "imported_hours"))
-        day_totals = entry_day_totals(related_entries)
-        limit = daily_minutes_limit()
-        entry_ids = [entry.pk for entry in entries]
-        posted_labor = {row["entry_id"]: row["total"] for row in
-                        Cost.objects.filter(entry_id__in=entry_ids, kind="labor")
-                        .values("entry_id").annotate(total=Sum("amount"))}
-        rate_cache = {}
-        for entry in entries:
-            labor = None
-            if entry.author_id == user.pk or allows_person_amounts(profile):
-                if entry.posted:
-                    labor = money(posted_labor.get(entry.pk, Decimal("0.00")))
-                else:
-                    minutes = entry_minutes(entry.minutes, entry.imported_hours)
-                    if minutes:
-                        department = entry.department_at_occurrence or effective_department(entry.author, entry.day)
-                        key = (entry.author_id, entry.day, entry.project.company_id,
-                               department.company_id if department else None)
-                        if key not in rate_cache:
-                            rate_cache[key] = applicable_staff_rates(
-                                entry.author, entry.day, entry.project.company_id, key[3])
-                        rates = rate_cache[key]
-                        if len(rates) == 1 and rates[0].currency == "CNY":
-                            labor = money(minutes / 60 * rates[0].hourly_rate)
+        entries_query = entries_for(user, profile).select_related("project", "author").order_by("-day", "-pk")
+        entry_project = request.GET.get("project", "").strip()
+        entry_from = request.GET.get("from", "").strip()
+        entry_to = request.GET.get("to", "").strip()
+        entry_search = request.GET.get("search", "").strip()
+        if entries_paging:
+            if entry_project.isdigit():
+                entries_query = entries_query.filter(project_id=int(entry_project))
+            from_day = parse_date(entry_from) if entry_from else None
+            to_day = parse_date(entry_to) if entry_to else None
+            if from_day:
+                entries_query = entries_query.filter(day__gte=from_day)
+            if to_day:
+                entries_query = entries_query.filter(day__lte=to_day)
+            if entry_search:
+                entries_query = entries_query.filter(
+                    Q(project__code__icontains=entry_search) | Q(author__first_name__icontains=entry_search)
+                    | Q(author__username__icontains=entry_search) | Q(task__icontains=entry_search)
+                    | Q(description__icontains=entry_search) | Q(department_snapshot__icontains=entry_search))
+
+        def serialize_entries(source):
+            entries = list(source)
+            if not entries:
+                return []
+            reviews = entry_review_logs(entries)
+            delegate_enabled = project_delegate_review_enabled()
+            author_ids = {entry.author_id for entry in entries}
+            days = {entry.day for entry in entries}
+            related_entries = list(
+                Entry.objects.filter(withdrawn=False, author_id__in=author_ids, day__in=days)
+                .only("author_id", "day", "minutes", "imported_hours"))
+            day_totals = entry_day_totals(related_entries)
+            limit = daily_minutes_limit()
+            entry_ids = [entry.pk for entry in entries]
+            posted_labor = {row["entry_id"]: row["total"] for row in
+                            Cost.objects.filter(entry_id__in=entry_ids, kind="labor")
+                            .values("entry_id").annotate(total=Sum("amount"))}
+            rate_cache = {}
+            rows = []
+            for entry in entries:
+                labor = None
+                if entry.author_id == user.pk or allows_person_amounts(profile):
+                    if entry.posted:
+                        labor = money(posted_labor.get(entry.pk, Decimal("0.00")))
                     else:
-                        labor = money(Decimal("0.00")) if entry.expense else None
-            day_minutes = day_totals.get((entry.author_id, entry.day))
-            display_entries.append(entry_data(entry, user, profile,
-                reviews.get(f"entry:{entry.pk}", ([], [])), delegate_enabled,
-                day_minutes=day_minutes, day_limit=limit, labor_cost=labor))
+                        minutes = entry_minutes(entry.minutes, entry.imported_hours)
+                        if minutes:
+                            department = entry.department_at_occurrence or effective_department(entry.author, entry.day)
+                            key = (entry.author_id, entry.day, entry.project.company_id,
+                                   department.company_id if department else None)
+                            if key not in rate_cache:
+                                rate_cache[key] = applicable_staff_rates(
+                                    entry.author, entry.day, entry.project.company_id, key[3])
+                            rates = rate_cache[key]
+                            if len(rates) == 1 and rates[0].currency == "CNY":
+                                labor = money(minutes / 60 * rates[0].hourly_rate)
+                        else:
+                            labor = money(Decimal("0.00")) if entry.expense else None
+                day_minutes = day_totals.get((entry.author_id, entry.day))
+                rows.append(entry_data(entry, user, profile,
+                    reviews.get(f"entry:{entry.pk}", ([], [])), delegate_enabled,
+                    day_minutes=day_minutes, day_limit=limit, labor_cost=labor))
+            return rows
+
+        display_entries = serialize_entries(entries_query)
+        if entries_paging:
+            queue = request.GET.get("queue", "")
+            if queue:
+                display_entries = [row for row in display_entries if _entry_queue_matches(row, queue)]
+            entry_total = len(display_entries)
+            entry_page, entry_size, entry_offset = entries_paging
+            display_entries = display_entries[entry_offset:entry_offset + entry_size]
+            pagination["entries"] = _pagination_payload(entry_page, entry_size, entry_total)
+            recent_entries = serialize_entries(
+                entries_for(user, profile).filter(author=user).select_related("project", "author")
+                .order_by("-day", "-pk")[:5])
+            entry_project_options = [
+                [project_id, code] for project_id, code in
+                entries_for(user, profile).values_list("project_id", "project__code")
+                .distinct().order_by("project__code")
+            ]
 
     frozen = {}
     budgets = Budget.objects.filter(project_id__in=finance_ids).select_related("project").order_by("-pk")
@@ -532,10 +657,26 @@ def ledger(request, profile):
             return JsonResponse({"summary": list(summary.values())})
 
     show_accounting = profile.role in (Role.FINANCE, ADMIN_ROLE) and page in (None, "costs", "home")
-    cost_details = list(Cost.objects.filter(project_id__in=finance_ids).order_by("-pk").values(
-        "id", "project_id", "project__code", "kind", "amount", "entry_id", "allocation_id",
-        "department_id", "occurred_on", "source_version_id",
-    )) if show_accounting and page != "home" else []
+    cost_details = []
+    if show_accounting and page != "home":
+        cost_query = Cost.objects.filter(project_id__in=finance_ids)
+        if costs_paging:
+            cost_kind = request.GET.get("cost", "").strip()
+            cost_search = request.GET.get("search", "").strip()
+            if cost_kind:
+                cost_query = cost_query.filter(kind=cost_kind)
+            if cost_search:
+                cost_query = cost_query.filter(project__code__icontains=cost_search)
+            cost_total = cost_query.count()
+            cost_page, cost_size, cost_offset = costs_paging
+            cost_query = cost_query.order_by("-pk")[cost_offset:cost_offset + cost_size]
+            pagination["costs"] = _pagination_payload(cost_page, cost_size, cost_total)
+        else:
+            cost_query = cost_query.order_by("-pk")
+        cost_details = list(cost_query.values(
+            "id", "project_id", "project__code", "kind", "amount", "entry_id", "allocation_id",
+            "department_id", "occurred_on", "source_version_id",
+        ))
     if not allows_person_amounts(profile):
         for cost in cost_details:
             if cost["kind"] != "allocated":
@@ -556,42 +697,92 @@ def ledger(request, profile):
             and (admin or batch.company_id == scope_company(profile)))
         allocations.append(row)
     budget_rows = budgets if page in (None, "budgets", "home") else []
+    budget_payloads = []
+    for item in budget_rows:
+        budget_payloads.append(dict(
+            id=item.pk, project=item.project_id, code=item.project.code, amount=item.amount,
+            note=item.note, frozen=item.frozen, frozenAt=item.frozen_at, adjusts=item.adjusts_id,
+            returnedReason=item.returned_reason, revises=item.revises_id,
+            withdrawn=item.withdrawn, withdrawReason=item.withdraw_reason,
+            canDelete=bool(admin or profile.role in (Role.FINANCE, Role.LEAD)) and not item.frozen
+                and not item.returned_reason and not item.withdrawn
+                and not (item.project_id in frozen and frozen[item.project_id].pk > item.pk)
+                and item.project_id not in finals
+                and not FinancialVersion.objects.filter(kind='budget', source_id=item.pk)
+                    .exclude(action__in=('created', 'updated', 'budget', 'revision_draft', 'monthly_draft')).exists()
+                and not FinalAccountDraft.objects.filter(budget=item, withdrawn=False).exists()
+                and (admin or profile.role == Role.FINANCE or
+                     (profile.role == Role.LEAD and project_map.get(item.project_id) and
+                      project_map[item.project_id].lead_id == user.pk)),
+            canEdit=(not item.frozen and not item.returned_reason and item.project_id not in finals
+                and not item.withdrawn and not item.lines.exists()
+                and not (item.project_id in frozen and frozen[item.project_id].pk > item.pk)
+                and (admin or (project_map.get(item.project_id) and
+                    ProjectAssignment.LEAD in project_roles(user, project_map[item.project_id], timezone.localdate())
+                    and latest("budget", item.pk) is not None
+                    and (latest("budget", item.pk).actor or {}).get("id") == user.pk))),
+            canRevise=bool(
+                (item.frozen and frozen.get(item.project_id) == item) or
+                (item.returned_reason and not (item.project_id in frozen and frozen[item.project_id].pk > item.pk))
+            ) and not item.withdrawn and not item.lines.exists()
+                and any(row["id"] == item.project_id and row["canBudget"] for row in result),
+            monthly=item.lines.exists(),
+            current=frozen.get(item.project_id) == item,
+            canReview=(not item.lines.exists() and not item.frozen and not item.returned_reason
+                       and not item.withdrawn and item.project_id not in finals
+                       and (item.project_id not in frozen or frozen[item.project_id].pk < item.pk)),
+        ))
+    if budgets_paging:
+        budget_status = request.GET.get("status", "").strip()
+        budget_search = request.GET.get("search", "").strip().lower()
+
+        def budget_state(row):
+            if row["returnedReason"]:
+                return "returned"
+            if row["current"]:
+                return "current"
+            if row["frozen"]:
+                return "frozen"
+            if row["canReview"]:
+                return "review"
+            return "superseded"
+
+        if budget_status:
+            budget_payloads = [row for row in budget_payloads if budget_state(row) == budget_status]
+        if budget_search:
+            budget_payloads = [row for row in budget_payloads
+                               if any(budget_search in str(value or "").lower()
+                                      for value in (row["code"], f"B-{row['id']}", row["note"]))]
+        budget_total = len(budget_payloads)
+        budget_page, budget_size, budget_offset = budgets_paging
+        budget_payloads = budget_payloads[budget_offset:budget_offset + budget_size]
+        pagination["budgets"] = _pagination_payload(budget_page, budget_size, budget_total)
+
+    projects_payload = result
+    all_projects_payload = []
+    if projects_paging:
+        project_search = request.GET.get("search", "").strip().lower()
+        if project_search:
+            projects_payload = [row for row in result if any(
+                project_search in str(value or "").lower()
+                for value in (row["code"], row["name"], row["department"], row["phase"]))]
+        project_total = len(projects_payload)
+        project_page, project_size, project_offset = projects_paging
+        projects_payload = projects_payload[project_offset:project_offset + project_size]
+        pagination["projects"] = _pagination_payload(project_page, project_size, project_total)
+        all_projects_payload = [{"id": row["id"], "code": row["code"], "name": row["name"],
+                                 "companyId": row["companyId"], "canBudget": row["canBudget"],
+                                 "canEnter": row["canEnter"]} for row in result]
     return JsonResponse({
-        "projects": result,
+        "projects": projects_payload,
         "entries": display_entries,
+        "recentEntries": recent_entries,
+        "entryProjectOptions": entry_project_options,
         "summary": list(summary.values()),
         "costDetails": cost_details,
-        "budgets": [dict(id=item.pk, project=item.project_id, code=item.project.code, amount=item.amount,
-                         note=item.note, frozen=item.frozen, frozenAt=item.frozen_at, adjusts=item.adjusts_id,
-                         returnedReason=item.returned_reason, revises=item.revises_id,
-                         withdrawn=item.withdrawn, withdrawReason=item.withdraw_reason,
-                         canDelete=bool(admin or profile.role in (Role.FINANCE, Role.LEAD)) and not item.frozen
-                            and not item.returned_reason and not item.withdrawn
-                            and not (item.project_id in frozen and frozen[item.project_id].pk > item.pk)
-                            and item.project_id not in finals
-                            and not FinancialVersion.objects.filter(kind='budget', source_id=item.pk)
-                                .exclude(action__in=('created', 'updated', 'budget', 'revision_draft', 'monthly_draft')).exists()
-                            and not FinalAccountDraft.objects.filter(budget=item, withdrawn=False).exists()
-                            and (admin or profile.role == Role.FINANCE or
-                                 (profile.role == Role.LEAD and project_map.get(item.project_id) and
-                                  project_map[item.project_id].lead_id == user.pk)),
-                         canEdit=(not item.frozen and not item.returned_reason and item.project_id not in finals
-                            and not item.withdrawn and not item.lines.exists()
-                            and not (item.project_id in frozen and frozen[item.project_id].pk > item.pk)
-                            and (admin or (project_map.get(item.project_id) and
-                                ProjectAssignment.LEAD in project_roles(user, project_map[item.project_id], timezone.localdate())
-                                and latest("budget", item.pk) is not None
-                                and (latest("budget", item.pk).actor or {}).get("id") == user.pk))),
-                         canRevise=bool(
-                            (item.frozen and frozen.get(item.project_id) == item) or
-                            (item.returned_reason and not (item.project_id in frozen and frozen[item.project_id].pk > item.pk))
-                         ) and not item.withdrawn and not item.lines.exists()
-                            and any(row["id"] == item.project_id and row["canBudget"] for row in result),
-                         monthly=item.lines.exists(),
-                         current=frozen.get(item.project_id) == item,
-                         canReview=(not item.lines.exists() and not item.frozen and not item.returned_reason and not item.withdrawn and item.project_id not in finals
-                                    and (item.project_id not in frozen or frozen[item.project_id].pk < item.pk)))
-                    for item in budget_rows],
+        "budgets": budget_payloads,
+        "allProjects": all_projects_payload,
+        "pagination": pagination,
         "allocations": list(allocations),
     })
 

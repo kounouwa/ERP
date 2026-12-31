@@ -83,6 +83,88 @@ class FinanceWorkspaceTest(TestCase):
         self.assertEqual(self.clients[Role.MEMBER].get("/api/erp/system/").status_code, 403)
         self.assertEqual(self.clients[Role.FINANCE].get("/api/erp/actions/allocate/").status_code, 405)
 
+    def test_ledger_server_pagination_filters_and_supporting_options(self):
+        day = timezone.localdate() - timedelta(days=1)
+        created = []
+        for index in range(5):
+            created.append(Entry.objects.create(
+                project=self.project, author=self.member, day=day, stage="开发", task=f"分页任务 {index}",
+                description="服务端分页验证", minutes=30, expense="0.00", expense_category="",
+                project_review=Review.PENDING, resource_review=Review.PENDING, posted=index < 3,
+                department_at_occurrence=self.member_department))
+        entry_client = self.clients[Role.MEMBER]
+        legacy = entry_client.get("/api/erp/ledger/", {"page": "timesheets"}).json()
+        self.assertEqual(len(legacy["entries"]), 5)
+        self.assertEqual(legacy["pagination"], {})
+        first = entry_client.get("/api/erp/ledger/", {
+            "page": "timesheets", "entries_page": "1", "entries_size": "2",
+        }).json()
+        self.assertEqual(first["pagination"]["entries"], {"page": 1, "pageSize": 2, "total": 5, "hasMore": True})
+        self.assertEqual(len(first["entries"]), 2)
+        self.assertEqual(len(first["recentEntries"]), 5)
+        self.assertEqual(first["entryProjectOptions"], [[self.project.pk, "T-01"]])
+        second = entry_client.get("/api/erp/ledger/", {
+            "page": "timesheets", "entries_page": "2", "entries_size": "2",
+        }).json()
+        self.assertEqual(len(second["entries"]), 2)
+        self.assertTrue(set(row["id"] for row in first["entries"]).isdisjoint(
+            row["id"] for row in second["entries"]))
+        posted = entry_client.get("/api/erp/ledger/", {
+            "page": "timesheets", "entries_page": "1", "entries_size": "20", "queue": "posted",
+        }).json()
+        self.assertEqual(posted["pagination"]["entries"]["total"], 3)
+        self.assertTrue(all(row["posted"] for row in posted["entries"]))
+        searched = entry_client.get("/api/erp/ledger/", {
+            "page": "timesheets", "entries_page": "1", "entries_size": "20", "search": "分页任务 4",
+        }).json()
+        self.assertEqual([row["task"] for row in searched["entries"]], ["分页任务 4"])
+
+        for index in range(4):
+            Cost.objects.create(project=self.project, kind="expense", amount="10.00", company=self.company,
+                                department=self.department, occurred_on=day)
+        costs = self.clients[Role.FINANCE].get("/api/erp/ledger/", {
+            "page": "costs", "costs_page": "1", "costs_size": "2", "cost": "expense",
+        }).json()
+        self.assertEqual(costs["pagination"]["costs"], {"page": 1, "pageSize": 2, "total": 4, "hasMore": True})
+        self.assertEqual(len(costs["costDetails"]), 2)
+        next_costs = self.clients[Role.FINANCE].get("/api/erp/ledger/", {
+            "page": "costs", "costs_page": "2", "costs_size": "2", "cost": "expense",
+        }).json()
+        self.assertEqual(len(next_costs["costDetails"]), 2)
+        self.assertTrue(set(row["id"] for row in costs["costDetails"]).isdisjoint(
+            row["id"] for row in next_costs["costDetails"]))
+
+        for index in range(5):
+            Budget.objects.create(project=self.project, amount=Decimal("100.00"), note=f"分页预算 {index}")
+        budgets = self.clients[Role.FINANCE].get("/api/erp/ledger/", {
+            "page": "budgets", "budgets_page": "1", "budgets_size": "2",
+        }).json()
+        self.assertEqual(budgets["pagination"]["budgets"]["total"], 5)
+        self.assertEqual(len(budgets["budgets"]), 2)
+        budget_search = self.clients[Role.FINANCE].get("/api/erp/ledger/", {
+            "page": "budgets", "budgets_page": "1", "budgets_size": "20", "search": f"B-{budgets['budgets'][0]['id']}",
+        }).json()
+        self.assertEqual([row["id"] for row in budget_search["budgets"]], [budgets["budgets"][0]["id"]])
+
+        second_project = Project.objects.create(
+            code="T-03", name="分页项目二", department=self.department.name, company=self.company,
+            owner_department=self.department, ownership_confirmed=True, lead=self.lead)
+        second_project.members.add(self.member)
+        ProjectAssignment.objects.create(project=second_project, user=self.lead, role="lead",
+                                         starts_on=timezone.localdate() - timedelta(days=120))
+        projects = self.clients[Role.FINANCE].get("/api/erp/ledger/", {
+            "page": "projects", "projects_page": "1", "projects_size": "1",
+        }).json()
+        self.assertEqual(projects["pagination"]["projects"],
+                         {"page": 1, "pageSize": 1, "total": 2, "hasMore": True})
+        self.assertEqual(len(projects["projects"]), 1)
+        self.assertEqual(len(projects["allProjects"]), 2)
+        project_search = self.clients[Role.FINANCE].get("/api/erp/ledger/", {
+            "page": "projects", "projects_page": "1", "projects_size": "20", "search": "T-03",
+        }).json()
+        self.assertEqual([row["code"] for row in project_search["projects"]], ["T-03"])
+        self.assertEqual(len(project_search["allProjects"]), 2)
+
     def test_budget_draft_edit_and_revision_keep_the_frozen_baseline(self):
         draft_id = self.action(Role.LEAD, "budget", amount="100.00", note="初稿")["id"]
         edited = self.action(Role.LEAD, "edit-budget", id=draft_id, amount="120.00", note="修改初稿")

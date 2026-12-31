@@ -318,10 +318,17 @@ class DeliveryApiTest(TestCase):
         unified = self.client.get("/api/erp/delivery/activity/").json()
         self.assertGreaterEqual(unified["sources"]["delivery"], 1)
         self.assertEqual(unified["sources"]["finance"], 1)
-        self.assertTrue(any(row["source"] == "finance" and row["action"] == "export" for row in unified["activity"]))
+        exported = next(row for row in unified["activity"]
+                        if row["source"] == "finance" and row["action"] == "export")
+        self.assertEqual(exported["actionLabel"], "导出业务数据")
+        self.assertEqual(exported["targetTypeLabel"], "报表")
+        self.assertEqual(exported["targetType"], "report")
+        self.assertEqual(exported["summary"], "导出业务数据 · 报表")
         finance = self.client.get("/api/erp/delivery/activity/?source=finance").json()
         self.assertTrue(finance["activity"])
         self.assertTrue(all(row["source"] == "finance" for row in finance["activity"]))
+        searched = self.client.get("/api/erp/delivery/activity/?source=finance&q=导出业务数据").json()
+        self.assertTrue(any(row["action"] == "export" for row in searched["activity"]))
         # Non-superusers cannot use the module or its audit and notification endpoints.
         self.login(self.other)
         self.assertEqual(self.post(f"tasks/{task['id']}/", {"status": "done"}).status_code, 403)

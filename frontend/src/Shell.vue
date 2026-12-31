@@ -437,6 +437,7 @@ onUnmounted(() => {
           aria-controls="mobile-navigation" :aria-expanded="drawerOpen" @click="openDrawer"><Menu :size="22" /></button>
         <a class="brand" href="/"><span class="brand-mark" aria-hidden="true"><LayoutDashboard :size="20" /></span><span>WD项目成本管理系统</span></a>
         <span v-if="company" class="topbar-company" :title="company"><Building2 :size="16" /><span>{{ company }}</span></span>
+        <span v-if="account?.environment === 'demo'" class="environment-badge" title="当前为独立演示环境，请勿录入真实业务数据">演示环境</span>
         <div class="header-tools">
           <a v-if="showReviews" class="icon-button header-optional" href="/timesheets/?queue=review" aria-label="审批待办" title="审批待办"><Bell :size="18" /></a>
           <a v-if="account" class="icon-button header-optional" href="/contact/" title="联系支持" aria-label="联系支持"><CircleHelp :size="18" /></a>

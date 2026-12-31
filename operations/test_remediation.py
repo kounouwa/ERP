@@ -150,17 +150,23 @@ class DefectRemediationTest(TestCase):
         lead_board = self.clients[Role.LEAD].get("/api/erp/workbench/").json()
         self.assertGreaterEqual(lead_board["counts"]["pendingProjectReviews"], 1)
         self.assertEqual(lead_board["counts"]["pendingResourceReviews"], 0)
+        self.assertTrue(any(task["id"] == created["id"] and task["kind"] == "review"
+                            for task in lead_board["tasks"]))
         self.action(Role.LEAD, "review", project=self.project, id=created["id"], decision="approved")
         finance_board = self.clients[Role.FINANCE].get("/api/erp/workbench/").json()
         self.assertGreaterEqual(finance_board["counts"]["toPost"], 1)
+        self.assertTrue(any(task["id"] == created["id"] and task["kind"] == "post"
+                            for task in finance_board["tasks"]))
         self.action(Role.FINANCE, "post", id=created["id"], project=self.project)
         self.assertTrue(Cost.objects.filter(entry_id=created["id"], kind="labor").exists())
         posted_board = self.clients[Role.FINANCE].get("/api/erp/workbench/").json()
         self.assertLess(posted_board["counts"]["toPost"], finance_board["counts"]["toPost"])
+        self.assertFalse(any(task["id"] == created["id"] for task in posted_board["tasks"]))
         for role in Role:
             board = self.clients[role].get("/api/erp/workbench/")
             self.assertEqual(board.status_code, 200, role)
             self.assertIn("counts", board.json())
+            self.assertIn("tasks", board.json())
 
     def test_role_home_panels_show_only_personal_data(self):
         member_entry = self.entry(project=self.project, minutes=60)

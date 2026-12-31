@@ -4,6 +4,7 @@ from calendar import monthrange
 from datetime import date, timedelta
 from decimal import Decimal
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand, CommandError
 from django.db import connection, transaction
@@ -41,6 +42,10 @@ class Command(BaseCommand):
 
     @transaction.atomic
     def handle(self, **options):
+        if getattr(settings, "ERP_ENVIRONMENT", "production") != "demo":
+            raise CommandError(
+                "演示种子只能在独立演示环境执行：请设置 ERP_ENVIRONMENT=demo，"
+                "并使用单独的演示数据库，不能写入生产库。")
         database_path = os.environ.get("ERP_SQLITE_PATH")
         if connection.vendor != "sqlite" or not database_path:
             raise CommandError("Demo seed requires ERP_DJANGO_DB=sqlite and an explicit ERP_SQLITE_PATH.")
