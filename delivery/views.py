@@ -430,7 +430,8 @@ def portfolio(request, profile):
                       .select_related("project").order_by("due_on")[:20])
     summary = {
         "total": len(rows),
-        "byHealth": {key: sum(1 for row in rows if row["health"] == key) for key in ("green", "amber", "red")},
+        "byHealth": {key: sum(1 for row in rows if row["health"] == key)
+                     for key in ("unknown", "green", "amber", "red")},
         "byStatus": {key: sum(1 for row in rows if row["deliveryStatus"] == key)
                      for key in ("not_started", "in_progress", "paused", "completed")},
         "byGrade": {key: sum(1 for row in rows if row["grade"] == key) for key in ("A", "B", "C")},

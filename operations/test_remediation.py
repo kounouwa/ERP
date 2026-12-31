@@ -385,6 +385,8 @@ class DefectRemediationTest(TestCase):
         self.assertEqual(before.status_code, 200, before.content)
         payload = before.json()
         self.assertEqual(payload["comparison"]["budget"]["cost"], "400.00")
+        self.assertEqual(payload["comparison"]["budget"]["unclassified"], "400.00")
+        self.assertEqual(payload["comparison"]["budget"]["other"], "0.00")
         self.assertFalse(payload["comparison"]["blocked"])
         self.assertTrue(payload["canGenerateBaseline"])
         generated = self.clients[Role.FINANCE].post(
@@ -393,8 +395,10 @@ class DefectRemediationTest(TestCase):
         self.assertEqual(generated.status_code, 201, generated.content)
         self.assertEqual(generated.json()["months"], 3)
         self.assertEqual(BudgetLine.objects.filter(budget=budget).count(), 3)
-        self.assertEqual(sum(BudgetLine.objects.filter(budget=budget).values_list("other_cost", flat=True)),
+        self.assertEqual(sum(BudgetLine.objects.filter(budget=budget).values_list("unclassified_cost", flat=True)),
                          Decimal("1200.00"))
+        self.assertEqual(sum(BudgetLine.objects.filter(budget=budget).values_list("other_cost", flat=True)),
+                         Decimal("0.00"))
         after = self.clients[Role.FINANCE].get(url).json()
         self.assertEqual(len(after["frozen"]["lines"]), 3)
         self.assertFalse(after["canGenerateBaseline"])

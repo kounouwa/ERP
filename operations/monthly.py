@@ -16,7 +16,8 @@ from .versions import latest, record
 
 ROLES = (Role.LEAD, Role.FINANCE, Role.MANAGEMENT, ADMIN_ROLE)
 FINANCE = (Role.FINANCE, ADMIN_ROLE)
-AMOUNTS = ('software_revenue', 'hardware_revenue', 'labor_cost', 'procurement_cost', 'other_cost')
+AMOUNTS = ('software_revenue', 'hardware_revenue', 'labor_cost', 'procurement_cost', 'other_cost',
+           'unclassified_cost')
 MARGIN_RULE = 'monthly_margin_warning_percent'
 ZERO = Decimal('0.00')
 CENT = Decimal('0.01')
@@ -88,8 +89,8 @@ def annual_baseline_line(project, budget, month):
     share = base + (1 if index >= len(months) - remainder else 0)
     return SimpleNamespace(
         software_revenue=ZERO, hardware_revenue=ZERO, labor_cost=ZERO, procurement_cost=ZERO,
-        other_cost=Decimal(share) / 100,
-        note='年度冻结预算按项目执行月份自动拆分，尚未单独分摊成本类别',
+        other_cost=ZERO, unclassified_cost=(Decimal(share) / 100).quantize(CENT),
+        note='年度冻结预算按项目执行月份自动拆分，待分类/未分摊，尚未确认成本类别',
         month=month,
     )
 
@@ -109,6 +110,7 @@ def persist_annual_baseline(project, user):
         BudgetLine(budget=budget, month=row.month, software_revenue=row.software_revenue,
                    hardware_revenue=row.hardware_revenue, labor_cost=row.labor_cost,
                    procurement_cost=row.procurement_cost, other_cost=row.other_cost,
+                   unclassified_cost=row.unclassified_cost,
                    note=row.note, updated_by=user)
         for row in rows
     ])
@@ -166,11 +168,15 @@ def prepare_lines(project, rows):
         note = row.get('note', '')
         if not isinstance(note, str) or len(note) > 255:
             raise ValueError('月度说明最多 255 字。')
-        items[month] = {**{key: amount(row.get(key)) for key in AMOUNTS}, 'note': note.strip()}
+        items[month] = {**{
+            key: ZERO if key == 'unclassified_cost' and row.get(key) is None else amount(row.get(key))
+            for key in AMOUNTS
+        }, 'note': note.strip()}
     for key in AMOUNTS:
         if sum(item[key] for item in items.values()) >= MONEY_LIMIT:
             raise ValueError('预算累计金额超出系统上限。')
-    total = sum(item['labor_cost'] + item['procurement_cost'] + item['other_cost'] for item in items.values())
+    total = sum(item['labor_cost'] + item['procurement_cost'] + item['other_cost'] +
+                item['unclassified_cost'] for item in items.values())
     if total >= MONEY_LIMIT:
         raise ValueError('预算累计成本超出系统上限。')
     return items, total
@@ -228,8 +234,10 @@ def margin(revenue, cost):
 
 
 def figures(income, labor, direct, other, **details):
-    cost = labor + direct + other if labor is not None else None
-    return {**details, 'revenue': income, 'labor': labor, 'direct': direct, 'other': other, 'cost': cost,
+    unclassified = details.pop('unclassified', ZERO)
+    cost = labor + direct + other + unclassified if labor is not None else None
+    return {**details, 'revenue': income, 'labor': labor, 'direct': direct, 'other': other,
+            'unclassified': unclassified, 'cost': cost,
             'gross': income - cost if income is not None and cost is not None else None,
             'margin': round(rate, 2) if income is not None and cost is not None and (rate := margin(income, cost)) is not None else None}
 
@@ -238,7 +246,8 @@ def budget_figures(line):
     if line is None:
         return None
     return figures(line.software_revenue + line.hardware_revenue, line.labor_cost, line.procurement_cost,
-                   line.other_cost, software=line.software_revenue, hardware=line.hardware_revenue)
+                   line.other_cost, unclassified=line.unclassified_cost,
+                   software=line.software_revenue, hardware=line.hardware_revenue)
 
 
 def budget_info(item):

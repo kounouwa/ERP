@@ -12,7 +12,7 @@ const error = ref('')
 const notice = ref('')
 const selected = ref(null)
 const detailLoading = ref(false)
-const profileForm = reactive({ businessLine: '', grade: 'C', priority: 'medium', health: 'green', deliveryStatus: 'in_progress' })
+const profileForm = reactive({ businessLine: '', grade: 'C', priority: 'medium', health: 'unknown', deliveryStatus: 'not_started' })
 const saving = ref(false)
 const filters = reactive({ q: '', health: '', grade: '', status: '' })
 const expandedRows = ref(new Set())
@@ -96,7 +96,7 @@ onMounted(load)
             <label class="pms-field"><span>业务线</span><input v-model="profileForm.businessLine" maxlength="120" :disabled="saving"></label>
             <label class="pms-field"><span>项目等级</span><select v-model="profileForm.grade" :disabled="saving"><option value="A">A · 关键项目</option><option value="B">B · 重要项目</option><option value="C">C · 常规项目</option></select></label>
             <label class="pms-field"><span>优先级</span><select v-model="profileForm.priority" :disabled="saving"><option value="low">低</option><option value="medium">中</option><option value="high">高</option><option value="urgent">紧急</option></select></label>
-            <label class="pms-field"><span>交付健康</span><select v-model="profileForm.health" :disabled="saving"><option value="green">健康</option><option value="amber">关注</option><option value="red">风险</option></select></label>
+            <label class="pms-field"><span>交付健康</span><select v-model="profileForm.health" :disabled="saving"><option value="unknown">未评估</option><option value="green">健康</option><option value="amber">关注</option><option value="red">风险</option></select></label>
             <label class="pms-field"><span>交付状态</span><select v-model="profileForm.deliveryStatus" :disabled="saving"><option value="not_started">未开始</option><option value="in_progress">进行中</option><option value="paused">已暂停</option><option value="completed">已完成</option></select></label>
           </div>
           <div class="pms-form-actions"><button type="button" class="pms-btn primary" :disabled="saving" @click="saveProfile">保存交付档案</button><span class="pms-muted">仅超级管理员可保存</span></div>
@@ -116,7 +116,7 @@ onMounted(load)
       <template v-else-if="data">
         <div class="pms-stat-grid four">
           <div class="pms-stat-card"><span class="pms-stat-icon tone-blue">▦</span><div><span class="pms-stat-label">项目总数</span><strong>{{ data.summary.total }}</strong><small>当前可见的项目组合</small></div></div>
-          <div class="pms-stat-card"><span class="pms-stat-icon tone-green">✓</span><div><span class="pms-stat-label">交付健康</span><strong>{{ data.summary.byHealth.green }}</strong><small>健康 · 关注 {{ data.summary.byHealth.amber }} · 风险 {{ data.summary.byHealth.red }}</small></div></div>
+          <div class="pms-stat-card"><span class="pms-stat-icon tone-green">✓</span><div><span class="pms-stat-label">交付健康</span><strong>{{ data.summary.byHealth.green }}</strong><small>健康 · 关注 {{ data.summary.byHealth.amber }} · 风险 {{ data.summary.byHealth.red }} · 未评估 {{ data.summary.byHealth.unknown }}</small></div></div>
           <div class="pms-stat-card"><span class="pms-stat-icon tone-red">!</span><div><span class="pms-stat-label">需要关注</span><strong>{{ data.summary.attention }}</strong><small>健康异常、任务或节点逾期</small></div></div>
           <div class="pms-stat-card"><span class="pms-stat-icon tone-violet">◔</span><div><span class="pms-stat-label">平均交付进度</span><strong>{{ data.summary.averageProgress }}%</strong><small>重点 {{ data.summary.byGrade.A }} · 重要 {{ data.summary.byGrade.B }} · 常规 {{ data.summary.byGrade.C }}</small></div></div>
         </div>
@@ -125,7 +125,7 @@ onMounted(load)
             <section class="pms-card">
               <div class="pms-filter-row">
                 <input v-model="filters.q" placeholder="搜索项目名称、编号、负责人或业务线">
-                <select v-model="filters.health"><option value="">交付健康</option><option value="green">健康</option><option value="amber">关注</option><option value="red">风险</option></select>
+                <select v-model="filters.health"><option value="">交付健康</option><option value="unknown">未评估</option><option value="green">健康</option><option value="amber">关注</option><option value="red">风险</option></select>
                 <select v-model="filters.grade"><option value="">项目等级</option><option value="A">A · 关键项目</option><option value="B">B · 重要项目</option><option value="C">C · 常规项目</option></select>
                 <select v-model="filters.status"><option value="">交付状态</option><option value="not_started">未开始</option><option value="in_progress">进行中</option><option value="paused">已暂停</option><option value="completed">已完成</option></select>
                 <button type="button" class="pms-btn small" @click="Object.assign(filters, { q: '', health: '', grade: '', status: '' })">重置</button>
@@ -153,7 +153,7 @@ onMounted(load)
           </div>
           <aside class="pms-dashboard-side">
             <section class="pms-card"><div class="pms-card-head"><div><h2>交付健康分布</h2><p>当前可见项目组合。</p></div></div>
-              <div class="pms-health-bars"><div v-for="(label, key) in { green: '健康', amber: '关注', red: '风险' }" :key="key"><span>{{ label }}</span><div class="pms-progress-line"><span :class="`bar-${key}`" :style="{ width: (data.summary.total ? data.summary.byHealth[key] * 100 / data.summary.total : 0) + '%' }"></span></div><b>{{ data.summary.byHealth[key] }}</b></div></div>
+              <div class="pms-health-bars"><div v-for="(label, key) in { unknown: '未评估', green: '健康', amber: '关注', red: '风险' }" :key="key"><span>{{ label }}</span><div class="pms-progress-line"><span :class="`bar-${key}`" :style="{ width: (data.summary.total ? data.summary.byHealth[key] * 100 / data.summary.total : 0) + '%' }"></span></div><b>{{ data.summary.byHealth[key] }}</b></div></div>
               <dl class="pms-mini-stats"><div><dt>进行中</dt><dd>{{ data.summary.byStatus.in_progress }}</dd></div><div><dt>已完成</dt><dd>{{ data.summary.byStatus.completed }}</dd></div><div><dt>逾期节点</dt><dd>{{ data.summary.overdueNodes }}</dd></div></dl>
             </section>
             <section class="pms-card"><div class="pms-card-head"><div><h2>近期里程碑</h2><p>未来 30 天的计划里程碑。</p></div></div>

@@ -51,34 +51,10 @@ const downloadLinks = [
 ]
 const checksumLink = document.querySelector('#source-checksum-section')
 
-function isDownloadAvailable(path) {
-  return fetch(path, { method: 'HEAD', cache: 'no-store' })
-    .then(response => {
-      const type = (response.headers.get('content-type') || '').toLowerCase()
-      return response.ok && !type.includes('text/html')
-    })
-    .catch(() => false)
-}
-
-function showMissingDownload() {
-  document.querySelector('#download-status').innerHTML = '<span class="download-orbit" aria-hidden="true">i</span><div><h3>WD项目成本管理系统源码暂不可下载</h3><p>请联系代码维护者获取已核对的 WDERP-source.zip。</p></div>'
-}
-
-Promise.all([
-  isDownloadAvailable('/downloads/WDERP-source.zip'),
-  isDownloadAvailable('/downloads/WDERP-source.zip.sha256'),
-]).then(([archiveAvailable, checksumAvailable]) => {
-    if (!archiveAvailable) {
-      showMissingDownload()
-      return
-    }
-    for (const link of downloadLinks) link.hidden = false
-    checksumLink.hidden = !checksumAvailable
-    const status = document.querySelector('#download-status')
-    status.classList.add('download-ready')
-    status.innerHTML = '<span class="download-orbit" aria-hidden="true">✓</span><div><h3>WD项目成本管理系统源码压缩包可用</h3><p>下载后按下方说明校验依赖、准备本机配置和空库，再开始部署。</p></div>'
-    status.setAttribute('role', 'status')
-  })
+// 旧 WDERP-source.zip 只包含早期演示代码，尚无与当前线上版本一致的源码包。
+for (const link of downloadLinks) link.hidden = true
+checksumLink.hidden = true
+document.querySelector('#download-status').innerHTML = '<span class="download-orbit" aria-hidden="true">i</span><div><h3>当前站点不提供与线上版本一致的源码下载</h3><p>旧 WDERP-source.zip 仅作历史演示源码，不含月度工作台、研发交付和后续整改；请联系代码维护者获取带提交号、迁移清单和校验值的当前发布包。</p></div>'
 
 const preview = document.querySelector('#manual-preview')
 let tour

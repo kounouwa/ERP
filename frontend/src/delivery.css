@@ -269,6 +269,7 @@ body { color: #1e293b; background: #f3f6fb; }
 .pms-health-bars .pms-progress-line > span.bar-green { background: #22b573; }
 .pms-health-bars .pms-progress-line > span.bar-amber { background: #f2a62c; }
 .pms-health-bars .pms-progress-line > span.bar-red { background: #e35b4c; }
+.pms-health-bars .pms-progress-line > span.bar-unknown { background: #9aa8b8; }
 .pms-health-bars b { width: 20px; text-align: right; color: #334155; }
 .pms-mini-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; border-top: 1px solid #edf1f6; padding-top: 13px; margin: 6px 0 0; }
 .pms-mini-stats div { display: flex; flex-direction: column; gap: 2px; }

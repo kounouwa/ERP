@@ -29,7 +29,7 @@ export function badgeClass(value) {
   if (['in_progress', 'developing', 'amber', 'pending'].includes(value)) return 'blue'
   if (['blocked', 'red', 'overdue', 'urgent', 'high', 'returned'].includes(value)) return 'red'
   if (['draft', 'planned', 'medium', 'violet'].includes(value)) return 'violet'
-  if (['paused', 'cancelled', 'archived', 'closed'].includes(value)) return 'slate'
+  if (['paused', 'cancelled', 'archived', 'closed', 'unknown'].includes(value)) return 'slate'
   return 'amber'
 }
 

@@ -271,20 +271,28 @@ const costKinds = { labor: '直接人工', expense: '直接费用', allocated: '
 const budgetStates = { review: '待审核', current: '当前基线', frozen: '已冻结', returned: '已退回', superseded: '已替代' }
 const budgetState = row => row.returnedReason ? 'returned' : row.current ? 'current' : row.frozen ? 'frozen' : row.canReview ? 'review' : 'superseded'
 const textMatches = (term, ...fields) => fields.some(value => String(value ?? '').toLowerCase().includes(term.trim().toLowerCase()))
-const visibleBudgets = computed(() => budgetRows.value.filter(row => (!budgetStatus.value || budgetState(row) === budgetStatus.value) &&
+const listLimits = ref({ projects: 20, budgets: 20, entries: 20, costs: 20 })
+function showMoreList(key, total) {
+  listLimits.value = { ...listLimits.value, [key]: Math.min(total, listLimits.value[key] + 30) }
+}
+const filteredBudgets = computed(() => budgetRows.value.filter(row => (!budgetStatus.value || budgetState(row) === budgetStatus.value) &&
   textMatches(search.value, row.code, 'B-' + row.id, row.note)))
-const visibleCosts = computed(() => costRows.value.filter(row => (!costKind.value || row.kind === costKind.value) &&
+const filteredCosts = computed(() => costRows.value.filter(row => (!costKind.value || row.kind === costKind.value) &&
   textMatches(search.value, row.project__code)))
 const queueMatches = (row, state) => ({ review: row.reviewLines?.length, post: row.post, returned: row.edit,
   overtime: row.overDailyLimit, ownership: !row.ownershipConfirmed, posted: row.posted }[state] ?? !state)
-const visibleEntries = computed(() => entryRows.value.filter(row => queueMatches(row, queue.value)
+const filteredEntries = computed(() => entryRows.value.filter(row => queueMatches(row, queue.value)
   && (!entryProject.value || row.project === entryProject.value)
   && (!entryFrom.value || row.day >= entryFrom.value) && (!entryTo.value || row.day <= entryTo.value)
   && (!search.value || [row.projectCode, row.author, row.task, row.description, row.department]
-    .some(value => String(value || '').toLowerCase().includes(search.value.trim().toLowerCase())))))
+  .some(value => String(value || '').toLowerCase().includes(search.value.trim().toLowerCase())))))
 const entryProjects = computed(() => [...new Map(entryRows.value.map(row => [row.project, row.projectCode]))])
-const visibleProjects = computed(() => projectRows.value.filter(row => [row.code, row.name, row.department, row.phase]
+const filteredProjects = computed(() => projectRows.value.filter(row => [row.code, row.name, row.department, row.phase]
   .some(value => String(value || '').toLowerCase().includes(search.value.trim().toLowerCase()))))
+const visibleBudgets = computed(() => filteredBudgets.value.slice(0, listLimits.value.budgets))
+const visibleCosts = computed(() => filteredCosts.value.slice(0, listLimits.value.costs))
+const visibleEntries = computed(() => filteredEntries.value.slice(0, listLimits.value.entries))
+const visibleProjects = computed(() => filteredProjects.value.slice(0, listLimits.value.projects))
 const canCreateEntry = computed(() => projectRows.value.some(item => item.canEnter))
 const canCreateBudget = computed(() => projectRows.value.some(item => item.canBudget))
 const operationMessage = computed(() => message.value)
@@ -1113,9 +1121,9 @@ watch([() => props.active, () => props.refresh], async ([active], previous) => {
           <td data-label="状态"><span class="status" :data-status="projectStatus(row)">{{ projectStatus(row) }}</span></td>
           <td class="row-actions" data-label="操作"><button v-if="admin && (!row.closed || !row.ownershipConfirmed) && organization" class="button" @click="openEntity('project', organization.projects.find(item => item.id === row.id))">维护</button>
             <a v-if="account.menus.includes('monthly') && (row.canBudget || canAccount)" class="button" :href="'/monthly/?project=' + row.id">月度收支</a><button v-if="row.canBudget" class="button" @click="openAction('budget', row)">编制总额预算</button><button class="button" @click="showHistory('project', row.id)"><History :size="14" />历史</button></td>
-        </tr><tr v-if="!visibleProjects.length" class="empty-row"><td colspan="9" class="empty">当前筛选范围内没有项目</td></tr></tbody>
+        </tr><tr v-if="!filteredProjects.length" class="empty-row"><td colspan="9" class="empty">当前筛选范围内没有项目</td></tr></tbody>
       </table></div>
-      <div class="table-footer">共 {{ visibleProjects.length }} 条</div>
+      <div class="table-footer">共 {{ filteredProjects.length }} 条<template v-if="visibleProjects.length < filteredProjects.length"> · 已显示 {{ visibleProjects.length }} 条 <button class="text-button" type="button" @click="showMoreList('projects', filteredProjects.length)">显示更多</button></template></div>
     </section>
     <ProjectPlanning v-if="canAccount" :active="active" :projects="projectRows" :account="account" />
     </template>
@@ -1139,9 +1147,9 @@ watch([() => props.active, () => props.refresh], async ([active], previous) => {
           <td data-label="状态"><span class="status" :data-status="row.withdrawn ? '停用' : budgetStates[budgetState(row)]">{{ row.withdrawn ? '已撤回' : budgetStates[budgetState(row)] }}</span></td>
           <td class="row-actions" data-label="操作"><button v-if="row.canEdit" class="button" @click="openAction('edit-budget', row)">编辑草稿</button><button v-if="row.canRevise" class="button" @click="openAction('revise-budget', row)">从此版本修订</button><template v-if="canAccount && row.canReview"><button class="button" @click="openAction('freeze', row)">冻结</button><button class="button" @click="openAction('return-budget', row)">退回</button></template>
             <button v-if="row.canDelete" class="button button-quiet" @click="deleteRecord('budget', row)">撤回草稿</button><a v-if="row.monthly" class="button" :href="'/monthly/?project=' + row.project">查看月度工作</a><button class="button" data-tutorial="budget-history" @click="showHistory('budget', row.id)"><History :size="14" />版本</button></td>
-        </tr><tr v-if="!visibleBudgets.length" class="empty-row"><td colspan="8" class="empty">当前范围内没有预算版本</td></tr></tbody>
+        </tr><tr v-if="!filteredBudgets.length" class="empty-row"><td colspan="8" class="empty">当前范围内没有预算版本</td></tr></tbody>
       </table></div>
-      <div class="table-footer">共 {{ visibleBudgets.length }} 条</div>
+      <div class="table-footer">共 {{ filteredBudgets.length }} 条<template v-if="visibleBudgets.length < filteredBudgets.length"> · 已显示 {{ visibleBudgets.length }} 条 <button class="text-button" type="button" @click="showMoreList('budgets', filteredBudgets.length)">显示更多</button></template></div>
     </section>
   </template>
 
@@ -1172,9 +1180,9 @@ watch([() => props.active, () => props.refresh], async ([active], previous) => {
             <button class="button" @click="showHistory('entry', row.id)"><History :size="14" />版本</button>
             <details v-if="row.reviewNotes.length"><summary>审核记录</summary><p v-for="(review, i) in row.reviewNotes" :key="i">{{ review.line === 'project_review' ? '项目线' : '部门线' }}：{{ review.decision === 'approved' ? '通过' : '退回' }} {{ review.note }}</p></details>
           </td>
-        </tr><tr v-if="!visibleEntries.length" class="empty-row"><td colspan="13" class="empty">当前范围内没有工时或费用记录</td></tr></tbody>
+        </tr><tr v-if="!filteredEntries.length" class="empty-row"><td colspan="13" class="empty">当前范围内没有工时或费用记录</td></tr></tbody>
       </table></div>
-      <div class="table-footer">共 {{ visibleEntries.length }} 条</div>
+      <div class="table-footer">共 {{ filteredEntries.length }} 条<template v-if="visibleEntries.length < filteredEntries.length"> · 已显示 {{ visibleEntries.length }} 条 <button class="text-button" type="button" @click="showMoreList('entries', filteredEntries.length)">显示更多</button></template></div>
     </section>
   </template>
 
@@ -1193,9 +1201,9 @@ watch([() => props.active, () => props.refresh], async ([active], previous) => {
           <td class="code cell-primary" data-label="项目">{{ row.project__code }}<br><small>成本 #{{ row.id }}</small></td><td data-label="成本类别">{{ costKinds[row.kind] }}</td><td data-label="发生日期">{{ row.occurred_on || '—' }}</td><td class="numeric" data-label="金额">{{ cash(row.amount) }}</td>
           <td data-label="来源">{{ row.entry_id ? '投入 #' + row.entry_id : '分摊 #' + row.allocation_id }}</td>
           <td class="row-actions" data-label="操作"><button class="button" @click="showHistory('cost', row.id)"><History :size="14" />依据</button></td>
-        </tr><tr v-if="!visibleCosts.length" class="empty-row"><td colspan="6" class="empty">当前范围内没有已入账成本</td></tr></tbody>
+        </tr><tr v-if="!filteredCosts.length" class="empty-row"><td colspan="6" class="empty">当前范围内没有已入账成本</td></tr></tbody>
       </table></div>
-      <div class="table-footer">共 {{ visibleCosts.length }} 条</div>
+      <div class="table-footer">共 {{ filteredCosts.length }} 条<template v-if="visibleCosts.length < filteredCosts.length"> · 已显示 {{ visibleCosts.length }} 条 <button class="text-button" type="button" @click="showMoreList('costs', filteredCosts.length)">显示更多</button></template></div>
     </section>
     <section v-if="canAccount" id="allocations" class="surface ledger-panel">
       <div class="section-heading"><h2>分摊批次与待办</h2><a href="/organization/?tab=allocationRules">配置分摊规则 <ArrowUpRight :size="15" /></a></div>

@@ -567,6 +567,7 @@ def ledger(request, profile):
                          withdrawn=item.withdrawn, withdrawReason=item.withdraw_reason,
                          canDelete=bool(admin or profile.role in (Role.FINANCE, Role.LEAD)) and not item.frozen
                             and not item.returned_reason and not item.withdrawn
+                            and not (item.project_id in frozen and frozen[item.project_id].pk > item.pk)
                             and item.project_id not in finals
                             and not FinancialVersion.objects.filter(kind='budget', source_id=item.pk)
                                 .exclude(action__in=('created', 'updated', 'budget', 'revision_draft', 'monthly_draft')).exists()
@@ -575,11 +576,17 @@ def ledger(request, profile):
                                  (profile.role == Role.LEAD and project_map.get(item.project_id) and
                                   project_map[item.project_id].lead_id == user.pk)),
                          canEdit=(not item.frozen and not item.returned_reason and item.project_id not in finals
-                            and not item.withdrawn and not item.lines.exists() and (admin or (project_map.get(item.project_id) and
+                            and not item.withdrawn and not item.lines.exists()
+                            and not (item.project_id in frozen and frozen[item.project_id].pk > item.pk)
+                            and (admin or (project_map.get(item.project_id) and
                                 ProjectAssignment.LEAD in project_roles(user, project_map[item.project_id], timezone.localdate())
                                 and latest("budget", item.pk) is not None
                                 and (latest("budget", item.pk).actor or {}).get("id") == user.pk))),
-                         canRevise=not item.withdrawn and not item.lines.exists() and any(row["id"] == item.project_id and row["canBudget"] for row in result),
+                         canRevise=bool(
+                            (item.frozen and frozen.get(item.project_id) == item) or
+                            (item.returned_reason and not (item.project_id in frozen and frozen[item.project_id].pk > item.pk))
+                         ) and not item.withdrawn and not item.lines.exists()
+                            and any(row["id"] == item.project_id and row["canBudget"] for row in result),
                          monthly=item.lines.exists(),
                          current=frozen.get(item.project_id) == item,
                          canReview=(not item.lines.exists() and not item.frozen and not item.returned_reason and not item.withdrawn and item.project_id not in finals
@@ -1416,6 +1423,9 @@ def change_record(user, profile, action, data):
             return error("请先确认项目公司和主责部门。", 409)
         if not admin and ProjectAssignment.LEAD not in project_roles(user, project, timezone.localdate()):
             return error("只有有效期内的项目负责人可修订预算。", 403)
+        if (item.withdrawn or (not item.frozen and not item.returned_reason)
+                or project.budgets.filter(frozen=True, pk__gt=item.pk).exists()):
+            return error("只能从当前冻结基线或未被替代的退回版本修订预算。", 409)
         baseline = project.budgets.filter(frozen=True).order_by("-pk").first()
         item = Budget.objects.create(project=project, adjusts=baseline, revises=item, **values)
     elif action == "edit-budget":

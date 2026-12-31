@@ -7,6 +7,15 @@ from django.core.management.utils import get_random_secret_key
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 INSTANCE = BASE_DIR / "instance"
+
+
+def env_bool(name, default=False):
+    value = os.environ.get(name)
+    if value is None:
+        return default
+    return value.strip().lower() in ("1", "true", "yes", "on")
+
+
 mysql_config = Path(os.environ.get("ERP_MYSQL_CONFIG") or INSTANCE / "django-mysql.json")
 use_sqlite = os.environ.get("ERP_DJANGO_DB") == "sqlite"
 local_db = (
@@ -62,6 +71,22 @@ DATA_UPLOAD_MAX_MEMORY_SIZE = 32 * 1024
 COOKIE_NAMESPACE = os.environ.get("ERP_COOKIE_NAMESPACE", "finance")
 SESSION_COOKIE_NAME = f"{COOKIE_NAMESPACE}_admin_session"
 CSRF_COOKIE_NAME = f"{COOKIE_NAMESPACE}_csrf"
+
+# 生产 TLS 终结点（Nginx/负载均衡）配置后启用以下环境变量，不要在全站 HTTP 时提前开启重定向。
+if env_bool("ERP_BEHIND_TLS_PROXY"):
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+SECURE_SSL_REDIRECT = env_bool("DJANGO_SECURE_SSL_REDIRECT")
+SESSION_COOKIE_SECURE = env_bool("DJANGO_SESSION_COOKIE_SECURE")
+CSRF_COOKIE_SECURE = env_bool("DJANGO_CSRF_COOKIE_SECURE")
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = os.environ.get("DJANGO_SESSION_COOKIE_SAMESITE", "Lax")
+CSRF_COOKIE_SAMESITE = os.environ.get("DJANGO_CSRF_COOKIE_SAMESITE", "Lax")
+SECURE_HSTS_SECONDS = int(os.environ.get("DJANGO_SECURE_HSTS_SECONDS", "0"))
+SECURE_HSTS_INCLUDE_SUBDOMAINS = env_bool("DJANGO_SECURE_HSTS_INCLUDE_SUBDOMAINS")
+SECURE_HSTS_PRELOAD = env_bool("DJANGO_SECURE_HSTS_PRELOAD")
+SECURE_CONTENT_TYPE_NOSNIFF = True
+SECURE_REFERRER_POLICY = "same-origin"
+X_FRAME_OPTIONS = "DENY"
 
 if use_sqlite:
     INSTANCE.mkdir(exist_ok=True)

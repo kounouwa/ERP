@@ -101,6 +101,21 @@ class FinanceWorkspaceTest(TestCase):
         self.assertEqual(revision.adjusts_id, draft_id)
         self.action(Role.LEAD, "edit-budget", 409, id=revision_id, amount="130.00", note="已冻结不能改")
 
+    def test_superseded_budget_is_read_only(self):
+        old_id = self.action(Role.LEAD, "budget", amount="100.00", note="旧草稿")["id"]
+        new_id = self.action(Role.LEAD, "budget", amount="200.00", note="新版本")["id"]
+        self.action(Role.FINANCE, "freeze", id=new_id)
+        ledger = self.clients[Role.LEAD].get("/api/erp/ledger/?page=budgets").json()["budgets"]
+        old = next(row for row in ledger if row["id"] == old_id)
+        self.assertFalse(old["canEdit"])
+        self.assertFalse(old["canDelete"])
+        self.assertFalse(old["canReview"])
+        self.assertFalse(old["canRevise"])
+        current = next(row for row in ledger if row["id"] == new_id)
+        self.assertTrue(current["canRevise"])
+        self.action(Role.LEAD, "edit-budget", 409, id=old_id, amount="110.00", note="试图编辑旧草稿")
+        self.action(Role.LEAD, "revise-budget", 409, id=old_id, amount="110.00", note="试图从旧草稿修订")
+
     def test_allocation_rule_validity_covers_all_requested_dates(self):
         today = timezone.localdate()
         rule_response = self.clients[Role.FINANCE].post("/api/erp/organization/actions/allocation-rule/", {

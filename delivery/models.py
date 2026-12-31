@@ -250,6 +250,7 @@ class ProjectProfile(models.Model):
         C = "C", "C · 常规项目"
 
     class Health(models.TextChoices):
+        UNKNOWN = "unknown", "未评估"
         GREEN = "green", "健康"
         AMBER = "amber", "关注"
         RED = "red", "风险"
@@ -267,9 +268,9 @@ class ProjectProfile(models.Model):
     business_line = models.CharField("业务线", max_length=120, blank=True)
     grade = models.CharField("项目等级", max_length=1, choices=Grade.choices, default=Grade.C)
     priority = models.CharField("优先级", max_length=12, choices=Priority.choices, default=Priority.MEDIUM)
-    health = models.CharField("交付健康", max_length=8, choices=Health.choices, default=Health.GREEN)
+    health = models.CharField("交付健康", max_length=8, choices=Health.choices, default=Health.UNKNOWN)
     delivery_status = models.CharField("交付状态", max_length=16, choices=DeliveryStatus.choices,
-                                       default=DeliveryStatus.IN_PROGRESS)
+                                       default=DeliveryStatus.NOT_STARTED)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
                                    related_name="delivery_profiles_created", verbose_name="创建人")
     created_at = models.DateTimeField("创建时间", auto_now_add=True)

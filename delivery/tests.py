@@ -142,6 +142,8 @@ class DeliveryApiTest(TestCase):
         projects = {row["id"]: row for row in payload["projects"]}
         self.assertEqual(set(projects), {self.project.pk, self.other_project.pk})
         self.assertEqual(projects[self.project.pk]["progress"]["total"], 9)
+        self.assertEqual(payload["summary"]["byHealth"]["unknown"], 2)
+        self.assertTrue(all(row["health"] == "unknown" for row in payload["projects"]))
         self.assertTrue(ProjectProfile.objects.filter(project=self.project).exists())
         # The superuser can maintain every visible delivery profile.
         pid = self.project.pk

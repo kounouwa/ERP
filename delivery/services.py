@@ -270,8 +270,17 @@ def project_data(project, viewer=None, profile=None):
     nodes = nodes_for("project", project.pk)
     progress = progress_of(nodes)
     tasks = DeliveryTask.objects.filter(Q(node__target_type="project", node__target_id=project.pk) |
-                                        Q(target_type="project", target_id=project.pk))
+                                       Q(target_type="project", target_id=project.pk))
     overdue_tasks = tasks.exclude(status="done").filter(due_date__lt=timezone.localdate()).count()
+    has_schedule = (progress["completed"] > 0 or progress["percent"] > 0 or tasks.exists()
+                    or project.milestones.filter(active=True).exists())
+    health, health_label = portfolio.health, portfolio.get_health_display()
+    if health == ProjectProfile.Health.GREEN and not has_schedule:
+        health, health_label = ProjectProfile.Health.UNKNOWN, ProjectProfile.Health.UNKNOWN.label
+    closed = project.archived or hasattr(project, "final_account")
+    delivery_status = (ProjectProfile.DeliveryStatus.COMPLETED if closed else portfolio.delivery_status)
+    delivery_label = (ProjectProfile.DeliveryStatus.COMPLETED.label if closed
+                      else portfolio.get_delivery_status_display())
     payload = {
         "id": project.pk, "key": project.code, "kind": "project", "kindLabel": "项目", "title": project.name,
         "name": project.name, "code": project.code, "description": project.description,
@@ -280,9 +289,9 @@ def project_data(project, viewer=None, profile=None):
         "membersCount": project.members.count(), "startsOn": project.starts_on, "endsOn": project.ends_on,
         "phase": project.phase, "archived": project.archived, "businessLine": portfolio.business_line,
         "grade": portfolio.grade, "gradeLabel": portfolio.get_grade_display(), "priority": portfolio.priority,
-        "priorityLabel": portfolio.get_priority_display(), "health": portfolio.health,
-        "healthLabel": portfolio.get_health_display(), "deliveryStatus": portfolio.delivery_status,
-        "deliveryStatusLabel": portfolio.get_delivery_status_display(), "template": {
+        "priorityLabel": portfolio.get_priority_display(), "health": health,
+        "healthLabel": health_label, "healthAssessed": has_schedule, "deliveryStatus": delivery_status,
+        "deliveryStatusLabel": delivery_label, "template": {
             "id": portfolio.template_id, "name": portfolio.template.name, "version": portfolio.template.version},
         "progress": progress, "taskTotal": tasks.count(), "taskOpen": tasks.exclude(status="done").count(),
         "overdueTasks": overdue_tasks,

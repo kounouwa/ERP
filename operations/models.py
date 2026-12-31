@@ -420,6 +420,7 @@ class BudgetLine(models.Model):
     procurement_cost = models.DecimalField("采购成本", max_digits=14, decimal_places=2, default=0)
     note = models.CharField("说明", max_length=255, blank=True)
     other_cost = models.DecimalField("其他成本", max_digits=14, decimal_places=2, default=0)
+    unclassified_cost = models.DecimalField("待分类/未分摊预算", max_digits=14, decimal_places=2, default=0)
     updated_by = models.ForeignKey(User, verbose_name="最后保存人", on_delete=models.PROTECT,
                                    null=True, blank=True, related_name="updated_budget_lines")
     updated_at = models.DateTimeField("更新时间", auto_now=True)
