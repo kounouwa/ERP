@@ -4,6 +4,7 @@ from . import monthly_views, views
 
 urlpatterns = [
     path("session/", views.session),
+    path("password/", views.change_password),
     path("logout/", views.sign_out),
     path("workbench/", views.workbench),
     path("usage-guide/", views.usage_guide),

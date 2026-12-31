@@ -1,5 +1,14 @@
 # 更新记录
 
+## 2026-12-31 上线前整改（第三批：线上巡检整改）
+
+- 自助改密：新增 `POST /api/erp/password/`，校验当前密码与 Django 密码校验器（10 次/10 分钟限流），成功后保持当前会话、其他设备会话失效并写入统一审计（动作「修改本人密码」，对象「账号」）；顶栏账号菜单新增「修改密码」弹窗。
+- 登录页：默认不再展示 Django 管理后台链接（仅 `ERP_LAN_MODE=1` 或构建时 `VITE_ERP_SHOW_ADMIN_LINK=1` 显示）；成功登录记住上次角色与账号，失败后清空密码并聚焦密码框。
+- 预算列表：台账预算不再返回已归档项目的预算版本，已撤回的测试预算 B-61 不再出现在预算管理。
+- 教程与源码包：教程页移除三处隐藏的源码包下载链接并改掉旧下载说明；删除 `frontend/public/downloads`，构建产物不再包含历史源码包（`/tutorial/` 截图仍为教程页配图，保留）。
+- 部署配置：新增 `deploy/nginx/wderp.conf`（server_tokens off、gzip、安全头与 CSP、HTML no-cache、`/assets/` 一年 immutable、`/downloads/` 404、隐藏文件 404、robots.txt）与 `deploy/nginx/wderp-tls.conf.example`（HTTPS 模板）；`portfolio/` 跳转改为外部脚本以适配 CSP。
+- 共享缓存开关：`ERP_DB_CACHE=1` 时切换到数据库缓存（先执行 `manage.py createcachetable`），供多 worker 共享登录/联系表单限流计数。
+
 ## 2026-12-31 上线前整改（第二批）
 
 - 首页拆分：经营财务首页只保留角色待办和财务视图；研发工作台独立为 `/workbench/`，仅超级管理员有菜单和访问权限。

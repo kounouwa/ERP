@@ -1,6 +1,6 @@
 <script setup>
-import { Bell, Building2, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, House, LayoutDashboard, LogOut, Menu, ShieldCheck, UserRound, X } from '@lucide/vue'
-import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
+import { Bell, Building2, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, House, KeyRound, LayoutDashboard, LogOut, Menu, ShieldCheck, UserRound, X } from '@lucide/vue'
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, shallowRef, watch } from 'vue'
 import { api } from './erp-api'
 import { homeLabel } from './data'
 import { accountScope, restoreTabs, storeTabs, workspaceRoute } from './navigation'
@@ -39,6 +39,11 @@ const tabCanLeft = ref(false)
 const tabCanRight = ref(false)
 let tabResizeObserver = null
 const companyName = ref('')
+const passwordDialog = ref(null)
+const passwordBusy = ref(false)
+const passwordError = ref('')
+const passwordNotice = ref('')
+const passwordForm = reactive({ current: '', next: '', confirm: '' })
 const home = { id: 'home', page: 'home', label: homeLabel, href: '/', search: '', hash: '' }
 const adminUrl = import.meta.env.VITE_ERP_ADMIN_URL || new URL('/admin/', location.origin).href
 const sessionSignal = 'erp-session-change'
@@ -265,6 +270,51 @@ function dismissDrawer() {
   drawerOpen.value = false
 }
 
+function openPasswordDialog() {
+  passwordForm.current = ''
+  passwordForm.next = ''
+  passwordForm.confirm = ''
+  passwordError.value = ''
+  passwordNotice.value = ''
+  if (userMenu.value) userMenu.value.open = false
+  passwordDialog.value?.showModal()
+}
+
+function closePasswordDialog() {
+  if (passwordBusy.value) return
+  passwordDialog.value?.close()
+}
+
+async function savePassword() {
+  if (passwordBusy.value) return
+  passwordError.value = ''
+  if (!passwordForm.current || !passwordForm.next || !passwordForm.confirm) {
+    passwordError.value = '请完整填写当前密码、新密码和确认密码。'
+    return
+  }
+  if (passwordForm.next !== passwordForm.confirm) {
+    passwordError.value = '两次输入的新密码不一致。'
+    return
+  }
+  if (passwordForm.next === passwordForm.current) {
+    passwordError.value = '新密码不能与当前密码相同。'
+    return
+  }
+  passwordBusy.value = true
+  try {
+    await api('password/', { currentPassword: passwordForm.current, newPassword: passwordForm.next })
+    passwordForm.current = ''
+    passwordForm.next = ''
+    passwordForm.confirm = ''
+    passwordNotice.value = '密码已修改。当前页面保持登录，其他设备上的登录已失效。'
+  } catch (failure) {
+    if ([401, 403].includes(failure.status)) closePasswordDialog()
+    else passwordError.value = failure.message
+  } finally {
+    passwordBusy.value = false
+  }
+}
+
 function openDrawer() {
   drawer.value?.showModal()
   drawerOpen.value = true
@@ -449,6 +499,7 @@ onUnmounted(() => {
               <div id="user-guide-entry"></div>
               <a href="/guide/">使用教程</a>
               <a v-if="showReviews" href="/timesheets/?queue=review"><Bell :size="16" />审批待办</a>
+              <button type="button" @click="openPasswordDialog"><KeyRound :size="16" />修改密码</button>
               <a v-if="account.superuser" :href="adminUrl"><ShieldCheck :size="16" />管理后台</a>
               <a href="/contact/"><CircleHelp :size="16" />联系支持</a>
               <button type="button" :disabled="signingOut" @click="signOut"><LogOut :size="16" />退出登录</button>
@@ -459,6 +510,27 @@ onUnmounted(() => {
         </div>
       </div>
     </header>
+
+    <dialog v-if="account" ref="passwordDialog" class="detail role-dialog password-dialog" aria-labelledby="password-dialog-title" @cancel.prevent="closePasswordDialog">
+      <button type="button" class="icon-button dialog-close" aria-label="关闭修改密码" :disabled="passwordBusy" @click="closePasswordDialog"><X :size="19" /></button>
+      <h2 id="password-dialog-title">修改登录密码</h2>
+      <form v-if="!passwordNotice" class="role-form" @submit.prevent="savePassword">
+        <p class="field-hint">修改成功后当前页面保持登录，其他设备上的登录会失效。</p>
+        <label>当前密码<input v-model="passwordForm.current" type="password" required maxlength="256" autocomplete="current-password"></label>
+        <label>新密码<input v-model="passwordForm.next" type="password" required minlength="8" maxlength="256" autocomplete="new-password"></label>
+        <label>确认新密码<input v-model="passwordForm.confirm" type="password" required minlength="8" maxlength="256" autocomplete="new-password"></label>
+        <p class="field-hint">新密码至少 8 位，不能与账号名过于相似，不能是常见弱口令或纯数字。</p>
+        <p v-if="passwordError" class="role-error" role="alert">{{ passwordError }}</p>
+        <div class="dialog-actions">
+          <button type="button" class="button" :disabled="passwordBusy" @click="closePasswordDialog">取消</button>
+          <button type="submit" class="button primary" :disabled="passwordBusy">{{ passwordBusy ? '正在保存…' : '保存新密码' }}</button>
+        </div>
+      </form>
+      <template v-else>
+        <p class="notice" role="status">{{ passwordNotice }}</p>
+        <div class="dialog-actions"><button type="button" class="button primary" @click="closePasswordDialog">完成</button></div>
+      </template>
+    </dialog>
 
     <div v-if="account" class="workbench">
       <aside class="sidebar"><WorkspaceNav :account="account" :route="route" id-prefix="sidebar" /></aside>

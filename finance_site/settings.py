@@ -29,6 +29,12 @@ SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY") or local_db.get("secret_key") o
 ALLOWED_HOSTS = os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
 ERP_FRONTEND_URL = os.environ.get("ERP_FRONTEND_URL") or "http://127.0.0.1:5173/"
 ERP_LAN_MODE = os.environ.get("ERP_LAN_MODE") == "1"
+# Shared cache so login/password/contact throttles count across multiple worker processes.
+if env_bool("ERP_DB_CACHE"):
+    CACHES = {"default": {
+        "BACKEND": "django.core.cache.backends.db.DatabaseCache",
+        "LOCATION": os.environ.get("ERP_CACHE_TABLE", "erp_cache_table"),
+    }}
 CSRF_TRUSTED_ORIGINS = [
     origin.strip() for origin in os.environ.get("DJANGO_CSRF_ORIGINS", "").split(",")
     if origin.strip()

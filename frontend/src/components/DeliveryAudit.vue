@@ -13,7 +13,8 @@ const financeLabels = { entry: '首次填报投入', revise: '退回后重提', 
   budget: '编制预算', freeze: '冻结预算', allocate: '执行成本分摊', close: '确认项目决算', export: '导出业务数据',
   coordinate: '协调人员投入', final_draft: '保存决算预填写', confirm_entry: '确认发生日归属',
   confirm_ownership: '确认项目归属', 'return-budget': '退回预算', 'edit-budget': '编辑预算草稿',
-  'revise-budget': '修订预算', 'confirm-entry': '确认发生日归属', 'archive-test-project': '归档测试项目' }
+  'revise-budget': '修订预算', 'confirm-entry': '确认发生日归属', 'archive-test-project': '归档测试项目',
+  'change-password': '修改本人密码' }
 const targetLabels = { requirement: '需求', topic: '专题', story: '故事', project: '项目', iteration: '迭代',
   version: '系统版本', template: '流程模板', system: '业务系统', task: '任务', entry: '工时费用记录',
   budget: '预算版本', report: '报表', user: '账号', final_account: '项目决算', final_draft: '决算预填草稿',

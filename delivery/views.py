@@ -947,6 +947,7 @@ FINANCE_ACTION_LABELS = {
     "export": "导出业务数据", "delete": "撤回业务草稿", "admin_save": "保存后台配置",
     "admin_delete": "删除后台配置", "organization": "维护组织资料", "configuration": "修改业务配置",
     "authorization": "调整职责权限", "rate": "维护人员费率", "project": "维护项目档案",
+    "change-password": "修改本人密码",
     "archive-test-project": "归档测试项目", "remediate-masterdata": "修复基础主数据",
     "remediate-monthly-baseline": "补齐月度预算基线", "remediate-rate": "补齐人员费率",
     "legacy_import": "导入历史数据", "capture-forecast": "提交完工成本预测",
@@ -984,6 +985,7 @@ AUDIT_ACTION_TARGETS = {
     "forecast-variance-note": "forecast", "monthly_budget_save": "budget", "monthly_budget_submit": "budget",
     "monthly_baseline_generated": "budget", "remediate-monthly-baseline": "budget",
     "remediate-rate": "rate", "remediate-masterdata": "company", "confirm_ownership": "project",
+    "change-password": "user",
 }
 AUDIT_TYPE_RAW_PREFIXES = {
     "entry": ("entry",), "budget": ("budget", "freeze", "return-budget", "revise-budget", "edit-budget",

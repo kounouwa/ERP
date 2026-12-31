@@ -22,7 +22,6 @@
           <a href="#revenue">收入签收与开票</a><a href="#closing">项目决算</a><a href="#reports">搜索、筛选与保存视图</a>
           <a href="#troubleshooting">常见故障</a><a href="#security">账号、安全与备份</a><a href="#download">获取源码</a><a href="#deploy">安装与部署</a>
         </nav>
-        <a id="source-download-aside" class="aside-download" href="/downloads/WDERP-source.zip" download hidden><span aria-hidden="true">↓</span><span><strong>下载 WD项目成本管理系统源码</strong><small>Windows 源码包</small></span></a>
       </aside>
 
       <main class="guide-main">
@@ -30,7 +29,7 @@
           <p class="eyebrow">WD项目成本管理系统 · 操作与部署</p>
           <h1>从项目立项到<br><em>财务决算。</em></h1>
           <p class="hero-copy">按角色查看项目、预算、工时、费用和经营数据。这里整理了常用操作步骤、本机安装和数据安全说明。</p>
-          <div class="hero-actions"><button id="manual-preview" class="action-download" type="button">开始聚光演示</button><a class="action-main" href="/">进入 WD项目成本管理系统 <span aria-hidden="true">↗</span></a><a id="source-download-hero" class="action-download" href="/downloads/WDERP-source.zip" download hidden><span aria-hidden="true">↓</span> 下载 WD项目成本管理系统源码</a></div>
+          <div class="hero-actions"><button id="manual-preview" class="action-download" type="button">开始聚光演示</button><a class="action-main" href="/">进入 WD项目成本管理系统 <span aria-hidden="true">↗</span></a></div>
           <div class="hero-meta"><span><i></i> 中文操作指南</span><span>适用于当前 WD项目成本管理系统页面</span></div>
         </section>
 
@@ -138,8 +137,6 @@ DJANGO_SECRET_KEY=&lt;由管理员生成并保管的随机密钥&gt;</code></pre
         <section class="guide-section" id="download" data-guide-section>
           <div class="section-heading"><span class="section-index">12</span><div><p class="eyebrow">源码说明</p><h2>关于历史演示源码包</h2></div></div>
           <div id="download-status" class="download-state" role="status"><span class="download-orbit" aria-hidden="true">i</span><div><h3>当前站点不提供与线上版本一致的源码下载</h3><p>旧 WDERP-source.zip 仅作历史演示源码，不含月度工作台、研发交付和后续整改内容。</p></div></div>
-          <a id="source-download-section" class="action-download section-download" href="/downloads/WDERP-source.zip" download hidden>↓ 下载 WD项目成本管理系统源码压缩包</a>
-          <a id="source-checksum-section" class="action-download section-download" href="/downloads/WDERP-source.zip.sha256" download hidden>下载 SHA-256 校验文件</a>
           <p class="body-copy">历史演示源码包只用于了解早期演示版本，不含月度成本闭环、研发交付及后续整改，不应作为当前系统源码或灾备交付物。当前版本源码请向代码维护者获取带提交号、迁移清单和校验值的发布包。任何源码包均不包含本机 MySQL 数据目录、个人账号密码、生产配置或可直接使用的正式数据库。</p>
           <div class="source-facts"><p><b>当前发布来源</b><span>以生产环境实际部署的 Git 提交为准，由维护者生成并核对源码包、SHA-256 校验文件和清单。</span></p><p><b>下载前检查</b><span>不要把历史演示源码包当作当前版本；不要公开上传正式数据和密钥。</span></p></div>
         </section>
@@ -150,7 +147,7 @@ DJANGO_SECRET_KEY=&lt;由管理员生成并保管的随机密钥&gt;</code></pre
           <div class="preflight"><h3>先安装必要软件</h3><ol><li><b>Windows 10/11 x64</b>，有本机文件夹读写权限。把源码解压到独立目录。</li><li><b>Python 3.12 或以上。</b>从 <a href="https://www.python.org/downloads/windows/" target="_blank" rel="noreferrer">python.org 官方 Windows 下载页</a> 获取。</li><li><b>Node.js 20.19+ 或 22.12+。</b>从 <a href="https://nodejs.org/en/download" target="_blank" rel="noreferrer">nodejs.org 官方下载页</a> 获取。安装后确认 node 和 npm 在 PATH 中。</li><li><b>正式 MySQL 工作区另需 MySQL 8.4.x。</b>从 <a href="https://dev.mysql.com/downloads/mysql/" target="_blank" rel="noreferrer">MySQL 官方下载页</a> 获取。当前本机实例使用 8.4.9。</li><li><b>MySQL Python 驱动。</b>requirements-django.txt 锁定 mysqlclient 2.3.2，安装失败时根据官方文档核对 Python 架构、MySQL 客户端和编译依赖。</li></ol></div>
           <div class="deploy-grid">
             <article class="deploy-card deploy-demo"><span class="deploy-label">路线 A · 空库本机试用</span><h3>Windows + SQLite</h3><p>源码包提供 Windows PowerShell 脚本，使用 5190 前端、8020 后端和独立 SQLite 文件。遵循包内 README-部署.md 执行，Vite 的两个前端实例共用依赖优化目录并由 Vite 管理优化锁。只在确认 5173 首页启动完成后再启动 5190，遇到优化锁等待时等 5173 完成后继续。</p>
-              <ol><li>从下载页同时下载 WDERP-source.zip 和 WDERP-source.zip.sha256。先用 certutil -hashfile .\WDERP-source.zip SHA256 计算整个压缩包，再与独立 .sha256 文件中的值逐字符比较，匹配后解压到独立目录；SOURCE-MANIFEST.json 用于核对包内文件。打开 PowerShell 7，切换到包含 manage.py 和 frontend 的 WDERP 目录。如果 Windows 拦截包内脚本，在整包校验通过后按包内 README-部署.md 的指引解除该目录下三个脚本的下载标记。</li><li>安装 Python 3.12 或更新版本及 Node.js 22.12+，然后创建本机虚拟环境并安装锁定依赖。</li></ol><pre><code>py -3.12 -m venv .venv
+              <ol><li>拿到维护者单独提供的 WDERP-source.zip 和 WDERP-source.zip.sha256 后，先用 certutil -hashfile .\WDERP-source.zip SHA256 计算整个压缩包，再与独立 .sha256 文件中的值逐字符比较，匹配后解压到独立目录；SOURCE-MANIFEST.json 用于核对包内文件。打开 PowerShell 7，切换到包含 manage.py 和 frontend 的 WDERP 目录。如果 Windows 拦截包内脚本，在整包校验通过后按包内 README-部署.md 的指引解除该目录下三个脚本的下载标记。</li><li>安装 Python 3.12 或更新版本及 Node.js 22.12+，然后创建本机虚拟环境并安装锁定依赖。</li></ol><pre><code>py -3.12 -m venv .venv
 if ($LASTEXITCODE -ne 0) { throw 'Python 虚拟环境创建失败' }
 &amp; ./.venv/Scripts/python.exe -m pip install --index-url https://pypi.org/simple/ -r requirements-django.txt
 if ($LASTEXITCODE -ne 0) { throw 'Django 依赖安装失败' }

@@ -4,7 +4,8 @@ import json
 from functools import wraps
 from decimal import Decimal, InvalidOperation
 
-from django.contrib.auth import authenticate, get_user_model, login, logout
+from django.contrib.auth import authenticate, get_user_model, login, logout, update_session_auth_hash
+from django.contrib.auth.password_validation import validate_password
 from django.apps import apps
 from django.conf import settings
 from django.core.cache import cache
@@ -133,6 +134,46 @@ def session(request):
         return error("角色、账号或密码不匹配。", 403)
     login(request, user)
     return JsonResponse({"account": identity(user)})
+
+
+@never_cache
+@require_POST
+def change_password(request):
+    """Signed-in accounts change their own password; other sessions are signed out by Django."""
+    if not request.user.is_authenticated:
+        return error("请先登录。", 401)
+    if access_profile(request.user) is None:
+        return error("该账号未分配业务角色。", 403)
+    data = parse(request)
+    if data is None:
+        return error("请填写当前密码和新密码。")
+    current, new = data.get("currentPassword"), data.get("newPassword")
+    if not all(isinstance(value, str) and value and len(value) <= 256 for value in (current, new)):
+        return error("请填写当前密码和新密码。")
+    key = f"erp-password-change:{request.user.pk}"
+    cache.add(key, 0, 600)
+    try:
+        attempts = cache.incr(key)
+    except ValueError:
+        cache.add(key, 1, 600)
+        attempts = 1
+    if attempts > 10:
+        return error("尝试过于频繁，请稍后重试。", 429)
+    if not request.user.check_password(current):
+        return error("当前密码不正确。", 422)
+    if new == current:
+        return error("新密码不能与当前密码相同。", 422)
+    try:
+        validate_password(new, request.user)
+    except ValidationError as failure:
+        return error(" ".join(failure.messages), 422)
+    request.user.set_password(new)
+    request.user.save(update_fields=["password"])
+    update_session_auth_hash(request, request.user)
+    cache.delete(key)
+    ActionLog.objects.create(actor=request.user, action="change-password",
+                             target=f"user:{request.user.pk}", details={})
+    return JsonResponse({"changed": True})
 
 
 @never_cache
@@ -588,7 +629,7 @@ def ledger(request, profile):
             ]
 
     frozen = {}
-    budgets = Budget.objects.filter(project_id__in=finance_ids).select_related("project").order_by("-pk")
+    budgets = Budget.objects.filter(project_id__in=finance_ids, project__archived=False).select_related("project").order_by("-pk")
     for budget in budgets.filter(frozen=True):
         frozen.setdefault(budget.project_id, budget)
     cost_totals = totals(finance_ids)

@@ -165,6 +165,23 @@ class FinanceWorkspaceTest(TestCase):
         self.assertEqual([row["code"] for row in project_search["projects"]], ["T-03"])
         self.assertEqual(len(project_search["allProjects"]), 2)
 
+    def test_archived_project_budgets_are_hidden_from_ledger(self):
+        archived = Project.objects.create(
+            code="T-99", name="归档测试项目", department=self.department.name, company=self.company,
+            owner_department=self.department, ownership_confirmed=True, lead=self.lead, archived=True)
+        active_budget = Budget.objects.create(project=self.project, amount=Decimal("100.00"), note="有效预算")
+        hidden_budget = Budget.objects.create(project=archived, amount=Decimal("300.00"), note="测试数据清理",
+                                              withdrawn=True, withdraw_reason="测试数据清理")
+        for role in (Role.FINANCE, Role.LEAD):
+            rows = self.clients[role].get("/api/erp/ledger/?page=budgets").json()["budgets"]
+            ids = {row["id"] for row in rows}
+            self.assertIn(active_budget.pk, ids)
+            self.assertNotIn(hidden_budget.pk, ids)
+        filtered = self.clients[Role.FINANCE].get("/api/erp/ledger/", {
+            "page": "budgets", "budgets_page": "1", "budgets_size": "20",
+        }).json()
+        self.assertEqual(filtered["pagination"]["budgets"]["total"], 1)
+
     def test_budget_draft_edit_and_revision_keep_the_frozen_baseline(self):
         draft_id = self.action(Role.LEAD, "budget", amount="100.00", note="初稿")["id"]
         edited = self.action(Role.LEAD, "edit-budget", id=draft_id, amount="120.00", note="修改初稿")
